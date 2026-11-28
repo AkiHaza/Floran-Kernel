@@ -115,11 +115,11 @@ AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其�
 
 例如单独构建填写 `ksu_branch=sync-up` 并勾选 `susfs_dev`，或矩阵构建填写 `bakasu_branch=sync-up` 并勾选 `susfs_dev`。稳定版与 dev 版均使用补丁文件 `50_add_susfs_in_gki-android14-6.1.patch`，文件名不附加 `-dev`；官方 SUSFS 方案与其他方案使用同一开关。
 
-所有 SUSFS 方案均通过 `.github/scripts/apply-susfs-kernel.py` 在临时目录验证并应用内核补丁，兼容 YAAP 的栈上 `linux_binprm`、`bprm_execve` 参数差异及 `fs/namespace.c`、`fs/super.c` 的声明上下文。完整 hook 校验通过才写回，未知冲突会直接终止构建，不会丢弃功能补丁。矩阵构建使用同一处理器。
+所有 SUSFS 方案均通过 `.github/scripts/apply-susfs-kernel.py` 在临时目录验证并应用内核补丁，兼容 YAAP 的栈上 `linux_binprm`、`bprm_execve` 参数差异、`clone_mnt()` 中额外的 `MNT_UMOUNT` 标志，以及 `fs/namespace.c`、`fs/super.c` 的声明上下文。完整 hook 校验通过才写回，未知冲突会直接终止构建，不会丢弃功能补丁。矩阵构建使用同一处理器。
 
 SUSFS 的凭据切换辅助函数与其调用方统一受 `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER` 控制，避免 BakaSU 尚未提供此可选功能时触发未使用函数错误；保留内核 `Werror` 检查。兼容补丁在源码布局未知或不完整时会终止构建。
 
-`KernelSU-Official-susfs` 通过统一入口 `.github/scripts/integrate-susfs.sh` 的 `source/config/built` 三个阶段完成集成及校验：检查并应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`，补齐官方 KernelSU 侧的配置及接口，并记录两端源码提交。内核补丁在临时目录验证全部新增片段后才写回，仅适配已知的 `fs/exec.c` 参数／栈对象差异及 namespace/super 声明上下文；任何未解决的功能冲突都会终止构建并保留 reject。
+`KernelSU-Official-susfs` 通过统一入口 `.github/scripts/integrate-susfs.sh` 的 `source/config/built` 三个阶段完成集成及校验：检查并应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`，补齐官方 KernelSU 侧的配置及接口，并记录两端源码提交。内核补丁在临时目录验证全部新增片段后才写回，仅适配已知的 `fs/exec.c` 参数／栈对象差异、`clone_mnt()` 中额外的 `MNT_UMOUNT` 标志及 namespace/super 声明上下文；任何未解决的功能冲突都会终止构建并保留 reject。
 
 仅官方 SUSFS 方案在合并 vendor 配置后核实最终 `out/.config`，编译后检查 `fs/susfs.o`、`vmlinux`、`Image` 与 `System.map` 的关键静态键符号，校验通过才打包，并上传 `SUSFS_Evidence_*`（最终配置及符号表）。上述检查不替代刷机后的运行验证。
 

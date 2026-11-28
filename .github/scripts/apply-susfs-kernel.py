@@ -155,6 +155,50 @@ def adapt_exec(file_patch, source):
     return replace(file_patch, hunks=tuple(hunks))
 
 
+def adapt_namespace(file_patch, source):
+    """Match the known YAAP mount-flag addition without weakening patch checks."""
+    if file_patch.path != "fs/namespace.c":
+        return file_patch
+
+    upstream_flags = "\tmnt->mnt.mnt_flags &= ~(MNT_WRITE_HOLD|MNT_MARKED|MNT_INTERNAL);"
+    rom_flags = "\tmnt->mnt.mnt_flags &= ~(MNT_WRITE_HOLD|MNT_MARKED|MNT_INTERNAL|MNT_UMOUNT);"
+    if source.count(rom_flags) != 1:
+        return file_patch
+
+    addition = (
+        "#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n"
+        "\tif (unlikely(is_mnt_ksu_unshared))\n"
+        "\t\tmnt->mnt.mnt_flags |= VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;\n"
+        "#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n\n"
+    )
+    candidates = [hunk for hunk in file_patch.hunks if hunk.additions() == [addition]]
+    if len(candidates) != 1:
+        raise PatchError("Upstream patch does not contain the expected clone_mnt flag hunk")
+
+    hunk = candidates[0]
+    context = [line for line in hunk.lines if not line.startswith("+")]
+    expected_line = " " + upstream_flags + "\n"
+    positions = [index for index, line in enumerate(context) if line == expected_line]
+    if len(positions) != 1:
+        raise PatchError("Upstream clone_mnt flag hunk context changed")
+    index = positions[0]
+    if (index == 0 or index + 2 >= len(context) or
+            context[index - 1] != " \tmnt->mnt.mnt_flags = old->mnt.mnt_flags;\n" or
+            context[index + 1] != " \n" or
+            context[index + 2] != " \tatomic_inc(&sb->s_active);\n"):
+        raise PatchError("Upstream clone_mnt flag hunk anchors changed")
+
+    lines = list(hunk.lines)
+    patch_positions = [i for i, line in enumerate(lines) if line == expected_line]
+    if len(patch_positions) != 1:
+        raise PatchError("Cannot uniquely adapt clone_mnt flag context")
+    lines[patch_positions[0]] = " " + rom_flags + "\n"
+    adapted_hunk = replace(hunk, lines=tuple(lines))
+    hunks = tuple(adapted_hunk if item is hunk else item for item in file_patch.hunks)
+    print("SUSFS: adapting clone_mnt context for the ROM MNT_UMOUNT flag")
+    return replace(file_patch, hunks=hunks)
+
+
 def declaration_hunk(path, hunk):
     """Only these exact upstream declaration hunks may be relocated."""
     if any(line.startswith("-") for line in hunk.lines):
@@ -223,7 +267,8 @@ def apply_kernel_patch(root, patch_path, patch_command="patch"):
             if not source_path.is_file() or source_path.is_symlink() or not source_path.resolve().is_relative_to(root):
                 raise PatchError(f"Missing or unsafe kernel target: {file_patch.path}")
             source = source_path.read_text(encoding="utf-8")
-            adapted.append(adapt_exec(file_patch, source))
+            adapted_file = adapt_exec(file_patch, source)
+            adapted.append(adapt_namespace(adapted_file, source))
             staged_path = stage / file_patch.path
             staged_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_path, staged_path)
