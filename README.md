@@ -12,7 +12,6 @@
 - 支持多个 ROM 内核源码：
   - YAAP（Android 16 / 17）
   - LineageOS（Android 16 / 17）
-  - FrierenKernel（Android 17，LineageOS 优化版）
   - crDroid（Android 16 / 17）
   - PixelOS
   - DerpFest（Android 17）
@@ -50,14 +49,14 @@
 | 参数 | 说明 |
 |---|---|
 | `Build Android16 Kernel` | 选择并构建 `YAAP`、`LineageOS`、`Crdroid` 或 `PixelOS` 内核；该工作流提供 Droidspaces 等通用选项。 |
-| `Build Android17 Kernel` | 选择并构建 `YAAP`、`DerpFest`、`LineageOS`、`FrierenKernel`、`Crdroid` 或 `AOSPA` 内核；Android 17 工作流固定使用 `clang-r596125`，FrierenKernel 的可选增强仅保留 Droidspaces。 |
+| `Build Android17 Kernel` | 选择并构建 `YAAP`、`DerpFest`、`LineageOS`、`Crdroid` 或 `AOSPA` 内核；Android 17 工作流固定使用 `clang-r596125`。 |
 | `ROM Kernel Source Code` / `Android 17 Kernel Source Code` | 在对应 Android 版本的工作流中选择内核源码；ROM 选项不带版本后缀，由工作流内部的 `android_version` 区分源码分支与工具链。 |
 | `KernelSU Version` | 选择 KernelSU 集成方案，或选择 `None` 构建非 KernelSU 内核。 |
 | `ksu_branch` | 单独构建时指定所选 KernelSU 方案的源码分支；留空使用默认值。例如 BakaSU 可填写 `sync-up`。 |
 | `bakasu_branch` / `kernelsu_next_branch` | 矩阵构建中分别覆盖 BakaSU、KernelSU-Next 的源码分支，互不影响；留空使用各自默认值。 |
 | `susfs_dev` | 布尔开关，默认关闭；开启使用 6.1 的 `gki-android14-6.1-dev` 分支，关闭使用 `gki-android14-6.1` 稳定分支。仅带 `susfs` 的方案使用此参数。 |
-| `Enable IPSET & IPv6_NAT` | 启用 IPSet、IPv6 NAT 及相关 Netfilter 配置；FrierenKernel 忽略此选项。 |
-| `Enable BBR & ECN` | 启用 BBR、ECN 与 FQ；FrierenKernel 忽略此选项。 |
+| `Enable IPSET & IPv6_NAT` | 启用 IPSet、IPv6 NAT 及相关 Netfilter 配置。 |
+| `Enable BBR & ECN` | 启用 BBR、ECN 与 FQ。 |
 | `Droidspaces Container Support` | 选择 `none`、`standard` 或 `extended` 容器支持。YAAP 不应用 Droidspaces 补丁。 |
 | `Docker Container Support` | ⚠️ DANGER：追加 `patch/docker.config` 单一片段（namespaces/cgroup v2/USER_NS/overlay/btrfs），可能导致部分机型 bootloop。 |
 | `Custom Kernel Name` | 设置内核附加版本名。脚本会自动补上 `-` 前缀。 |
@@ -67,7 +66,7 @@
 
 单独构建工作流使用以下上游与分支：
 
-矩阵构建工作流构建 `YAAP-17`、`FrierenKernel`、`Crdroid-17`、`LineageOS` 与 `AOSPA`；其中 YAAP-17、FrierenKernel、Crdroid-17 和 AOSPA 使用 Android 17 的 `clang-r596125`，LineageOS 使用 Android 16 的 `clang-r563880c`。矩阵不再构建 crDroid 16，仍可通过单独构建工作流选择。YAAP-17 跳过 Droidspaces 与通用性能优化，FrierenKernel 跳过 BBR/ECN/FQ、IPSet/IPv6 NAT 和通用性能优化，但保留 Droidspaces 选项。
+矩阵构建工作流构建 `YAAP-17`、`Crdroid-17`、`LineageOS` 与 `AOSPA`；其中 YAAP-17、Crdroid-17 和 AOSPA 使用 Android 17 的 `clang-r596125`，LineageOS 使用 Android 16 的 `clang-r563880c`。矩阵不再构建 crDroid 16，仍可通过单独构建工作流选择。YAAP-17 跳过 Droidspaces 与通用性能优化。
 
 Android 17 使用的 Clang 工具链产物：[`clang-r596125.tar.gz`](https://github.com/AkiHaza/Floran-Kernel/releases/download/toolchain-r596125/linux-x86-refs_heads_android17-release-clang-r596125.tar.gz)
 
@@ -77,14 +76,13 @@ Android 17 使用的 Clang 工具链产物：[`clang-r596125.tar.gz`](https://gi
 | 17 | YAAP | [`AkiHaza/android_kernel_oneplus_sm8650`](https://github.com/AkiHaza/android_kernel_oneplus_sm8650) / `seventeen` | [`AkiHaza/android_kernel_oneplus_sm8650-modules`](https://github.com/AkiHaza/android_kernel_oneplus_sm8650-modules) / `seventeen` |
 | 16 | LineageOS | [`LineageOS/android_kernel_oneplus_sm8650`](https://github.com/LineageOS/android_kernel_oneplus_sm8650) / `lineage-23.2` | [`LineageOS/android_kernel_oneplus_sm8650-modules`](https://github.com/LineageOS/android_kernel_oneplus_sm8650-modules) / `lineage-23.2` |
 | 17 | LineageOS | [`LineageOS/android_kernel_oneplus_sm8650`](https://github.com/LineageOS/android_kernel_oneplus_sm8650) / `lineage-24.0` | [`LineageOS/android_kernel_oneplus_sm8650-modules`](https://github.com/LineageOS/android_kernel_oneplus_sm8650-modules) / `lineage-24.0` |
-| 17 | FrierenKernel | [`AkiHaza/custom_kernel_oneplus_sm8650`](https://github.com/AkiHaza/custom_kernel_oneplus_sm8650) / `lineage-24.0` | [`AkiHaza/custom_kernel_oneplus_sm8650-modules`](https://github.com/AkiHaza/custom_kernel_oneplus_sm8650-modules) / `lineage-24.0` |
 | 16 | Crdroid | [`crdroidandroid/android_kernel_oneplus_sm8650`](https://github.com/crdroidandroid/android_kernel_oneplus_sm8650) / `16.0` | [`crdroidandroid/android_kernel_oneplus_sm8650-modules`](https://github.com/crdroidandroid/android_kernel_oneplus_sm8650-modules) / `16.0` |
 | 17 | Crdroid | [`crdroidandroid/android_kernel_oneplus_sm8650`](https://github.com/crdroidandroid/android_kernel_oneplus_sm8650) / `17.0` | [`crdroidandroid/android_kernel_oneplus_sm8650-modules`](https://github.com/crdroidandroid/android_kernel_oneplus_sm8650-modules) / `17.0` |
 | 16 | PixelOS | [`PixelOS-Devices/android_kernel_oneplus_sm8650`](https://github.com/PixelOS-Devices/android_kernel_oneplus_sm8650) / `sixteen-qpr2` | [`PixelOS-Devices/android_kernel_oneplus_sm8650-modules`](https://github.com/PixelOS-Devices/android_kernel_oneplus_sm8650-modules) / `sixteen-qpr2` |
 | 17 | DerpFest | [`ppanzenboeck/android_kernel_oneplus_sm8650`](https://github.com/ppanzenboeck/android_kernel_oneplus_sm8650) / `lineage-23.2` | [`ppanzenboeck/android_kernel_oneplus_sm8650-modules`](https://github.com/ppanzenboeck/android_kernel_oneplus_sm8650-modules) / `derp16.2-arb` |
 | 17 | AOSPA | [`AkiHaza/AOSPA_kernel_oneplus`](https://github.com/AkiHaza/AOSPA_kernel_oneplus) / `standalone` | [`AkiHaza/AOSPA_kernel_oneplus_modules`](https://github.com/AkiHaza/AOSPA_kernel_oneplus_modules) / `standalone` |
 
-在 **Build Android17 Kernel** 中，DerpFest、LineageOS 与 AOSPA 可选择 `standard` 或 `extended` Droidspaces 支持。YAAP 会忽略此选项。FrierenKernel 保留所选 Root/SUSFS 方案，额外增强仅保留 Droidspaces；即使勾选，也会跳过 BBR/ECN/FQ、IPSet/IPv6 NAT 及工作流追加的通用性能配置。
+在 **Build Android17 Kernel** 中，DerpFest、LineageOS 与 AOSPA 可选择 `standard` 或 `extended` Droidspaces 支持。YAAP 会忽略此选项。
 
 AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其独立构建版 Makefile 的目录约定一致。选择 `None` 时，工作流会移除源码预置的 KernelSU Kconfig/Makefile 引用，避免未初始化的 KernelSU 子模块阻断配置生成；已有 KernelSU 源码及子模块声明会保留。当前 ZIP 仅替换内核 `Image`，不会重新构建或替换设备现有模块，因此仍须匹配对应 ROM 的模块 ABI。
 

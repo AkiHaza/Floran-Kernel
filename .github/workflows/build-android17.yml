@@ -11,7 +11,6 @@ on:
           - YAAP
           - DerpFest
           - LineageOS
-          - FrierenKernel
           - Crdroid
           - AOSPA
 
@@ -93,8 +92,8 @@ jobs:
       ksu_type: ${{ inputs.ksu_type }}
       ksu_branch: ${{ inputs.ksu_branch }}
       susfs_dev: ${{ inputs.susfs_dev }}
-      netfilter: ${{ inputs.rom_source != 'FrierenKernel' && inputs.netfilter }}
-      ccm: ${{ inputs.rom_source != 'FrierenKernel' && inputs.ccm }}
+      netfilter: ${{ inputs.netfilter }}
+      ccm: ${{ inputs.ccm }}
       droidspaces: ${{ inputs.rom_source != 'YAAP' && inputs.droidspaces || 'none' }}
       docker: ${{ inputs.docker }}
       kernel_name: ${{ inputs.kernel_name }}

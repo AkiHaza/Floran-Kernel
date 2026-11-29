@@ -46,7 +46,7 @@ jobs:
       contents: read
     strategy:
       matrix:
-        rom_source: [YAAP-17, FrierenKernel, Crdroid-17, LineageOS, AOSPA]
+        rom_source: [YAAP-17, Crdroid-17, LineageOS, AOSPA]
         ksu_type: [KernelSU-Next-susfs, BakaSU-susfs]
       fail-fast: false
 
@@ -68,9 +68,6 @@ jobs:
           if [[ "${{ matrix.rom_source }}" == "YAAP-17" ]]; then
             git clone --depth=1 -b seventeen https://github.com/AkiHaza/android_kernel_oneplus_sm8650.git sm8650
             git clone --depth=1 -b seventeen https://github.com/AkiHaza/android_kernel_oneplus_sm8650-modules.git sm8650-modules
-          elif [[ "${{ matrix.rom_source }}" == "FrierenKernel" ]]; then
-            git clone --depth=1 -b lineage-24.0 https://github.com/AkiHaza/custom_kernel_oneplus_sm8650.git sm8650
-            git clone --depth=1 -b lineage-24.0 https://github.com/AkiHaza/custom_kernel_oneplus_sm8650-modules.git sm8650-modules
           elif [[ "${{ matrix.rom_source }}" == "LineageOS" ]]; then
             git clone --depth=1 -b lineage-23.2 https://github.com/LineageOS/android_kernel_oneplus_sm8650.git sm8650
             git clone --depth=1 -b lineage-23.2 https://github.com/LineageOS/android_kernel_oneplus_sm8650-modules.git sm8650-modules
@@ -85,7 +82,7 @@ jobs:
             exit 1
           fi
 
-          if [[ "${{ matrix.rom_source }}" == "YAAP-17" || "${{ matrix.rom_source }}" == "FrierenKernel" || "${{ matrix.rom_source }}" == "Crdroid-17" || "${{ matrix.rom_source }}" == "AOSPA" ]]; then
+          if [[ "${{ matrix.rom_source }}" == "YAAP-17" || "${{ matrix.rom_source }}" == "Crdroid-17" || "${{ matrix.rom_source }}" == "AOSPA" ]]; then
             CLANG_VERSION="clang-r596125"
             CLANG_URL="https://github.com/AkiHaza/Floran-Kernel/releases/download/toolchain-r596125/linux-x86-refs_heads_android17-release-clang-r596125.tar.gz"
           else
@@ -124,15 +121,9 @@ jobs:
           echo "CONFIG_NTSYNC=y" >> ./arch/arm64/configs/gki_defconfig
           
           echo ">>> 应用 Droidspaces 补丁..."
-          if [[ "${{ matrix.rom_source }}" == "FrierenKernel" ]]; then
-            patch --batch --forward -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch || true
-            patch --batch --forward -p1 -F 3 < ../patch/ntsync_base.patch || true
-            patch --batch --forward -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch || true
-          else
-            patch --batch --forward -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch
-            patch --batch --forward -p1 -F 3 < ../patch/ntsync_base.patch
-            patch --batch --forward -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch
-          fi
+          patch --batch --forward -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch
+          patch --batch --forward -p1 -F 3 < ../patch/ntsync_base.patch
+          patch --batch --forward -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch
 
       - name: Apply Droidspaces Extended patches
         if: inputs.droidspaces == 'extended' && matrix.rom_source != 'YAAP-17'
@@ -144,11 +135,7 @@ jobs:
           echo "CONFIG_STATIC_USERMODEHELPER=n" >> arch/arm64/configs/gki_defconfig
           echo "CONFIG_DRM_LINDROID_EVDI=y" >> arch/arm64/configs/gki_defconfig
           
-          if [[ "${{ matrix.rom_source }}" == "FrierenKernel" ]]; then
-            patch --batch --forward -p1 -F 3 < ../patch/evdi_drm.patch || true
-          else
-            patch --batch --forward -p1 -F 3 < ../patch/evdi_drm.patch
-          fi
+          patch --batch --forward -p1 -F 3 < ../patch/evdi_drm.patch
 
       - name: Apply Docker support
         if: inputs.docker
@@ -209,7 +196,7 @@ jobs:
           KERNELSU_NEXT_BRANCH: ${{ inputs.kernelsu_next_branch }}
           SUSFS_DEV: ${{ inputs.susfs_dev }}
         run: |
-          if [[ "${{ matrix.rom_source }}" == "YAAP-17" || "${{ matrix.rom_source }}" == "FrierenKernel" || "${{ matrix.rom_source }}" == "Crdroid-17" || "${{ matrix.rom_source }}" == "AOSPA" ]]; then
+          if [[ "${{ matrix.rom_source }}" == "YAAP-17" || "${{ matrix.rom_source }}" == "Crdroid-17" || "${{ matrix.rom_source }}" == "AOSPA" ]]; then
             CLANG_VERSION="clang-r596125"
           else
             CLANG_VERSION="clang-r563880c"
@@ -258,11 +245,10 @@ jobs:
           sed -i "s|CONFIG_MODULE_SIG_PROTECT=y|CONFIG_MODULE_SIG_PROTECT=n|" arch/arm64/configs/gki_defconfig
           echo "CONFIG_TMPFS_XATTR=y" >> arch/arm64/configs/gki_defconfig
 
-          if [[ "${{ matrix.rom_source }}" != "YAAP-17" && "${{ matrix.rom_source }}" != "FrierenKernel" ]]; then
+          if [[ "${{ matrix.rom_source }}" != "YAAP-17" ]]; then
             echo "CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y" >> arch/arm64/configs/gki_defconfig
           fi
 
-          if [[ "${{ matrix.rom_source }}" != "FrierenKernel" ]]; then
             echo "CONFIG_TCP_CONG_ADVANCED=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_TCP_CONG_BBR=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_NET_SCH_FQ=y" >> arch/arm64/configs/gki_defconfig
@@ -305,8 +291,6 @@ jobs:
             else
               echo "IPv6_NAT Fix is not compatible with this kernel source; keeping the source config_data implementation."
             fi
-          fi
-
           CUSTOM_NAME="-FloranKernel-OSS"
           echo "CONFIG_LOCALVERSION=\"${CUSTOM_NAME}\"" >> arch/arm64/configs/gki_defconfig
           echo "Kernel name set to: ${CUSTOM_NAME}"
@@ -395,7 +379,7 @@ jobs:
             
             | Field | Value |
             |---|---|
-            |    ROM 支持   | YAAP-17, FrierenKernel, Crdroid-17, LineageOS |
+            |    ROM 支持   | YAAP-17, Crdroid-17, LineageOS, AOSPA |
             | Clang | Android 17: [clang-r596125](https://github.com/AkiHaza/Floran-Kernel/releases/download/toolchain-r596125/linux-x86-refs_heads_android17-release-clang-r596125.tar.gz); Android 16: [clang-r563880c](https://github.com/AkiHaza/Floran-Kernel/releases/download/toolchain-r563880c/linux-x86-refs_heads_android16-qpr2-release-clang-r563880c.tar.gz) |
             | KernelSU 方案 |      KernelSU-Next, BakaSU       |
             |   Build时间   |       ${{ env.TIME_FORM }}        |

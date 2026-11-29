@@ -104,10 +104,6 @@ jobs:
             git clone --depth=1 -b lineage-24.0 https://github.com/LineageOS/android_kernel_oneplus_sm8650.git sm8650
             git clone --depth=1 -b lineage-24.0 https://github.com/LineageOS/android_kernel_oneplus_sm8650-modules.git sm8650-modules
 
-          elif [[ "${{ inputs.rom_source }}" == "FrierenKernel" && "${{ inputs.android_version }}" == "17" ]]; then
-            git clone --depth=1 -b lineage-24.0 https://github.com/AkiHaza/custom_kernel_oneplus_sm8650.git sm8650
-            git clone --depth=1 -b lineage-24.0 https://github.com/AkiHaza/custom_kernel_oneplus_sm8650-modules.git sm8650-modules
-
           elif [[ "${{ inputs.rom_source }}" == "Crdroid" && "${{ inputs.android_version }}" == "16" ]]; then
             git clone --depth=1 -b 16.0 https://github.com/crdroidandroid/android_kernel_oneplus_sm8650.git sm8650
             git clone --depth=1 -b 16.0 https://github.com/crdroidandroid/android_kernel_oneplus_sm8650-modules.git sm8650-modules
@@ -316,11 +312,11 @@ jobs:
           sed -i "s|CONFIG_MODULE_SIG_PROTECT=y|CONFIG_MODULE_SIG_PROTECT=n|" arch/arm64/configs/gki_defconfig
           echo "CONFIG_TMPFS_XATTR=y" >> arch/arm64/configs/gki_defconfig
 
-          if [[ "${{ inputs.rom_source }}" != "YAAP" && "${{ inputs.rom_source }}" != "DerpFest" && "${{ inputs.rom_source }}" != "FrierenKernel" ]]; then
+          if [[ "${{ inputs.rom_source }}" != "YAAP" && "${{ inputs.rom_source }}" != "DerpFest" ]]; then
             echo "CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y" >> arch/arm64/configs/gki_defconfig
           fi
 
-          if [[ "${{ inputs.ccm }}" == "true" && "${{ inputs.rom_source }}" != "FrierenKernel" ]]; then
+          if [[ "${{ inputs.ccm }}" == "true" ]]; then
             echo "CONFIG_TCP_CONG_ADVANCED=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_TCP_CONG_BBR=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_NET_SCH_FQ=y" >> arch/arm64/configs/gki_defconfig
@@ -333,7 +329,7 @@ jobs:
             echo "CONFIG_IP_NF_TARGET_ECN=y" >> arch/arm64/configs/gki_defconfig
           fi
 
-          if [[ "${{ inputs.netfilter }}" == "true" && "${{ inputs.rom_source }}" != "FrierenKernel" ]]; then
+          if [[ "${{ inputs.netfilter }}" == "true" ]]; then
             echo "CONFIG_BPF_STREAM_PARSER=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_NETFILTER_XT_SET=y" >> arch/arm64/configs/gki_defconfig
@@ -359,7 +355,7 @@ jobs:
             echo "CONFIG_IP6_NF_TARGET_MASQUERADE=y" >> arch/arm64/configs/gki_defconfig
           fi
 
-          if [[ "${{ inputs.netfilter }}" == "true" && "${{ inputs.rom_source }}" != "FrierenKernel" ]]; then
+          if [[ "${{ inputs.netfilter }}" == "true" ]]; then
             if git apply --check ../patch/ipv6fix.patch >/dev/null 2>&1; then
               echo "Applying IPv6_NAT Fix..."
               git apply ../patch/ipv6fix.patch
