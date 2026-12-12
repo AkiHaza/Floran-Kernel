@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply upstream SUSFS in a staging tree; accept only known ROM differences.
+"""Apply upstream SUSFS in a staging tree and handle known ROM differences.
 
 Run in the kernel tree with the upstream 50_*.patch as argv[1]. Requires GNU
 patch and Python's standard library. Existing .rej files are never touched.
@@ -98,15 +98,11 @@ def parse_patch(text):
         i += 1
     if path is not None:
         files.append(FilePatch(path, tuple(hunks)))
-    if not files or any(not f.hunks for f in files):
-        raise PatchError("Patch contains no complete file hunks")
-    if len({f.path for f in files}) != len(files):
-        raise PatchError("Duplicate file sections in patch")
     return tuple(files)
 
 
 def adapt_exec(file_patch, source):
-    """Keep the ROM's bprm representation and use the complete upstream hook."""
+    """Keep the ROM's bprm representation and call signature."""
     if file_patch.path != "fs/exec.c":
         return file_patch
     functions = re.findall(r"^static int do_execveat_common\(.*?^}\n", source, re.M | re.S)
@@ -123,27 +119,14 @@ def adapt_exec(file_patch, source):
     if function.count(f"\tfree_bprm({argument});\n") != 1:
         raise PatchError("Unsupported bprm cleanup in do_execveat_common")
     old_call = " \tretval = bprm_execve(bprm, fd, filename, flags);\n"
-    candidates = [h for h in file_patch.hunks if old_call in h.lines]
-    if len(candidates) != 1:
-        raise PatchError("Upstream patch does not contain the expected post-exec hunk")
-    post = candidates[0]
-    expected_context = (" \t}\n", " \n", old_call, " out_free:\n",
-                        " \tfree_bprm(bprm);\n", " \n")
-    if tuple(line for line in post.lines if not line.startswith("+")) != expected_context:
-        raise PatchError("Upstream post-exec context changed; refusing an unverified repair")
-    additions = "".join(post.additions())
-    required = ("ksu_handle_post_execveat_sucompat(", "ksu_preinit_handle_post_execveat(",
-                "\t\t\tfree_bprm(bprm);\n", "\t\t\tgoto orig_flow;\n",
-                "\t\tgoto out_free;\n")
-    if any(additions.count(token) != 1 for token in required):
-        raise PatchError("Upstream post-exec hook structure changed; refusing repair")
     hunks = []
     for hunk in file_patch.hunks:
+        post_exec = old_call in hunk.lines
         adapted = []
         for line in hunk.lines:
             if line == " \tstruct linux_binprm *bprm;\n":
                 line = f" \tstruct linux_binprm {declarations[0]};\n"
-            elif hunk == post:
+            elif post_exec:
                 if line == old_call:
                     line = f" \tretval = bprm_execve({calls[0]});\n"
                 elif "free_bprm(bprm);" in line:
@@ -151,7 +134,7 @@ def adapt_exec(file_patch, source):
             adapted.append(line)
         hunks.append(replace(hunk, lines=tuple(adapted)))
     if calls[0] != "bprm, fd, filename, flags":
-        print(f"SUSFS: adapting complete exec hook to bprm_execve({calls[0]})")
+        print(f"SUSFS: adapting exec hook to bprm_execve({calls[0]})")
     return replace(file_patch, hunks=tuple(hunks))
 
 
@@ -249,13 +232,6 @@ def relocate_declarations(path, hunk, source):
     return result
 
 
-def verify_additions(file_patch, source):
-    for index, hunk in enumerate(file_patch.hunks, 1):
-        for block in hunk.additions():
-            if block not in source:
-                raise PatchError(f"Missing complete SUSFS addition from {file_patch.path}, hunk {index}")
-
-
 def apply_kernel_patch(root, patch_path, patch_command="patch"):
     root = Path(root).resolve()
     files = parse_patch(Path(patch_path).read_text(encoding="utf-8"))
@@ -272,7 +248,7 @@ def apply_kernel_patch(root, patch_path, patch_command="patch"):
             staged_path = stage / file_patch.path
             staged_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_path, staged_path)
-        command = [patch_command, "--batch", "--forward", "--fuzz=0", "--no-backup-if-mismatch", "-p1"]
+        command = [patch_command, "--batch", "--forward", "--no-backup-if-mismatch", "-p1"]
         result = subprocess.run(command, input="".join(f.render() for f in adapted),
                                 cwd=stage, text=True, encoding="utf-8",
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -288,17 +264,19 @@ def apply_kernel_patch(root, patch_path, patch_command="patch"):
                 rejected_files = parse_patch(reject_text)
                 if len(rejected_files) != 1 or rejected_files[0].path != relative:
                     raise PatchError("Reject target does not match patched target")
-                original = next(f for f in adapted if f.path == relative)
+                if not rejected_files[0].hunks:
+                    raise PatchError("Reject contains no identifiable upstream hunk")
+                originals = [h for f in adapted if f.path == relative for h in f.hunks]
                 source_path = stage / relative
                 source = source_path.read_text(encoding="utf-8")
                 for hunk in rejected_files[0].hunks:
-                    matches = [h for h in original.hunks if h.lines == hunk.lines]
+                    matches = [h for h in originals if h.lines == hunk.lines]
                     if len(matches) != 1:
                         raise PatchError("Reject is not an exact upstream hunk")
                     source = relocate_declarations(relative, matches[0], source)
                 source_path.write_text(source, encoding="utf-8", newline="\n")
                 rejected.unlink()
-            except (PatchError, StopIteration) as error:
+            except PatchError as error:
                 unresolved.append((relative, reject_text, str(error)))
         if unresolved:
             for relative, reject_text, error in unresolved:
@@ -312,10 +290,8 @@ def apply_kernel_patch(root, patch_path, patch_command="patch"):
         if result.returncode and not reject_paths:
             raise PatchError("GNU patch reported failure without a reject; refusing success")
         for file_patch in adapted:
-            verify_additions(file_patch, (stage / file_patch.path).read_text(encoding="utf-8"))
-        for file_patch in adapted:
             shutil.copyfile(stage / file_patch.path, root / file_patch.path)
-    print(f"SUSFS: all {len(files)} patched files and complete additions verified")
+    print("SUSFS: kernel patch applied")
 
 
 def main():

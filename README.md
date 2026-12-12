@@ -102,7 +102,7 @@ AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其�
 
 单独构建可通过 `ksu_branch` 覆盖所选方案的分支。例如选择 `BakaSU-susfs` 并填写 `ksu_branch=sync-up`，即可使用 BakaSU 的 `sync-up` 分支。矩阵构建通过 `bakasu_branch` 和 `kernelsu_next_branch` 分别设置两个方案，避免将 BakaSU 的分支名套用到 KernelSU-Next。留空时，KernelSU Official、BakaSU 使用 `main`；KernelSU-Next 使用现有 pershoot 仓库的 `dev-susfs`。选择 `None` 时忽略分支输入。
 
-工作流先克隆指定分支，再执行该分支的 `kernel/setup.sh`，并核对最终分支、提交及驱动链接；分支不存在或安装后切换到其他分支时会终止构建。KernelSU 保留完整提交历史，以便正确计算版本号；实际分支和提交会写入 Actions 日志与摘要。
+工作流克隆 KernelSU 后，先核对当前分支与指定分支是否一致、对应的远程分支是否存在，再执行 `kernel/setup.sh`。Actions 日志与摘要记录的是克隆时的分支和提交，安装后不再复核分支、提交或驱动链接。克隆保留完整提交历史，供 KernelSU 计算版本号。
 
 选择带 `susfs` 的方案时，工作流固定使用 [simonpunk/susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) 的 `android14-6.1` 分支系列。`susfs_dev` 只控制是否使用 dev 分支，不支持填写自定义分支名；ROM 的 Android 16 / 17 版本不影响此选择。
 
@@ -113,13 +113,11 @@ AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其�
 
 例如单独构建填写 `ksu_branch=sync-up` 并勾选 `susfs_dev`，或矩阵构建填写 `bakasu_branch=sync-up` 并勾选 `susfs_dev`。稳定版与 dev 版均使用补丁文件 `50_add_susfs_in_gki-android14-6.1.patch`，文件名不附加 `-dev`；官方 SUSFS 方案与其他方案使用同一开关。
 
-所有 SUSFS 方案均通过 `.github/scripts/apply-susfs-kernel.py` 在临时目录验证并应用内核补丁，兼容 YAAP 的栈上 `linux_binprm`、`bprm_execve` 参数差异、`clone_mnt()` 中额外的 `MNT_UMOUNT` 标志，以及 `fs/namespace.c`、`fs/super.c` 的声明上下文。完整 hook 校验通过才写回，未知冲突会直接终止构建，不会丢弃功能补丁。矩阵构建使用同一处理器。
+单独构建与矩阵构建均通过 `.github/scripts/integrate-susfs.sh` 集成 SUSFS。`KernelSU-Official-susfs` 还会直接应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`。所有方案均不额外核验最终配置、编译产物或符号表，打包成功不代表各项功能均已生效。
 
-SUSFS 的凭据切换辅助函数与其调用方统一受 `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER` 控制，避免 BakaSU 尚未提供此可选功能时触发未使用函数错误；保留内核 `Werror` 检查。兼容补丁在源码布局未知或不完整时会终止构建。
+`.github/scripts/apply-susfs-kernel.py` 检查补丁格式和目标路径，在临时目录中按 GNU patch 的默认上下文容差应用内核补丁。脚本保留对 `fs/exec.c`、`clone_mnt()` 和相关声明差异的适配。若有未解决的冲突，脚本保留 `.rej` 文件并终止构建，不写回临时目录中的目标文件。
 
-`KernelSU-Official-susfs` 通过统一入口 `.github/scripts/integrate-susfs.sh` 的 `source/config/built` 三个阶段完成集成及校验：检查并应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`，补齐官方 KernelSU 侧的配置及接口，并记录两端源码提交。内核补丁在临时目录验证全部新增片段后才写回，仅适配已知的 `fs/exec.c` 参数／栈对象差异、`clone_mnt()` 中额外的 `MNT_UMOUNT` 标志及 namespace/super 声明上下文；任何未解决的功能冲突都会终止构建并保留 reject。
-
-仅官方 SUSFS 方案在合并 vendor 配置后核实最终 `out/.config`，编译后检查 `fs/susfs.o`、`vmlinux`、`Image` 与 `System.map` 的关键静态键符号，校验通过才打包，并上传 `SUSFS_Evidence_*`（最终配置及符号表）。上述检查不替代刷机后的运行验证。
+工作流会尝试应用 SUSFS 可选辅助函数补丁，让辅助函数与调用方使用同一个 `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER` 开关。此补丁和 IPv6 NAT 兼容补丁应用失败时，工作流会继续执行，后续编译错误仍会终止构建。
 
 刷入集成 KernelSU 的内核后，请安装与所选方案相对应的管理器：
 
@@ -136,7 +134,7 @@ SUSFS 的凭据切换辅助函数与其调用方统一受 `CONFIG_KSU_SUSFS_PRIO
 | `extended` | 在标准支持基础上，额外启用虚拟 HCI、Lindroid EVDI DRM，以及相关扩展配置。 |
 
 > [!NOTE]
-> Droidspaces 补丁支持 DerpFest 等非 YAAP 源码，不会应用于 YAAP。
+> Droidspaces 基础和扩展补丁跳过 YAAP。其他 ROM（包括 DerpFest）和矩阵构建在这些补丁应用失败时仍会继续，相关功能可能不完整。
 
 ## 输出文件命名
 

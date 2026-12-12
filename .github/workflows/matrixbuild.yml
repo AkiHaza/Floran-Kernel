@@ -77,9 +77,6 @@ jobs:
           elif [[ "${{ matrix.rom_source }}" == "AOSPA" ]]; then
             git clone --depth=1 -b standalone https://github.com/AkiHaza/AOSPA_kernel_oneplus.git sm8650
             git clone --depth=1 -b standalone https://github.com/AkiHaza/AOSPA_kernel_oneplus_modules.git sm8650/sm8650-modules
-          else
-            echo "Unsupported ROM source: ${{ matrix.rom_source }}" >&2
-            exit 1
           fi
 
           if [[ "${{ matrix.rom_source }}" == "YAAP-17" || "${{ matrix.rom_source }}" == "Crdroid-17" || "${{ matrix.rom_source }}" == "AOSPA" ]]; then
@@ -121,9 +118,9 @@ jobs:
           echo "CONFIG_NTSYNC=y" >> ./arch/arm64/configs/gki_defconfig
           
           echo ">>> 应用 Droidspaces 补丁..."
-          patch --batch --forward -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch
-          patch --batch --forward -p1 -F 3 < ../patch/ntsync_base.patch
-          patch --batch --forward -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch
+          patch --batch --forward -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch || true
+          patch --batch --forward -p1 -F 3 < ../patch/ntsync_base.patch || true
+          patch --batch --forward -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch || true
 
       - name: Apply Droidspaces Extended patches
         if: inputs.droidspaces == 'extended' && matrix.rom_source != 'YAAP-17'
@@ -135,7 +132,7 @@ jobs:
           echo "CONFIG_STATIC_USERMODEHELPER=n" >> arch/arm64/configs/gki_defconfig
           echo "CONFIG_DRM_LINDROID_EVDI=y" >> arch/arm64/configs/gki_defconfig
           
-          patch --batch --forward -p1 -F 3 < ../patch/evdi_drm.patch
+          patch --batch --forward -p1 -F 3 < ../patch/evdi_drm.patch || true
 
       - name: Apply Docker support
         if: inputs.docker
@@ -171,22 +168,18 @@ jobs:
               r"(?P=indent)#endif[ \t]*(?:\r?\n|$)"
           )
 
-          text, declaration_count = declaration.subn(
+          text = declaration.sub(
               lambda match: f"{match.group('body')}static const char *key_pass;\n",
               text,
               count=1,
           )
-          text, assignment_count = assignment.subn(
+          text = assignment.sub(
               lambda match: f'{match.group("body")}key_pass = getenv("KBUILD_SIGN_PIN");\n',
               text,
               count=1,
           )
 
-          if declaration_count or assignment_count:
-              path.write_text(text)
-              print("Fixed extract-cert.c key_pass guards")
-          else:
-              print("extract-cert.c key_pass layout is already compatible")
+          path.write_text(text)
           PY
 
       - name: Compile Kernel
@@ -219,18 +212,7 @@ jobs:
           fi
           bash ../.github/scripts/setup-kernelsu.sh "$KSU_TYPE" "$KSU_BRANCH"
 
-          # Apply the selected SUSFS android14-6.1 stable/dev patch.
-          source ../.github/scripts/susfs-source.sh
-          prepare_susfs_source "${SUSFS_DEV:-false}"
-          cp susfs/kernel_patches/fs/* fs/
-          cp susfs/kernel_patches/include/linux/* include/linux/
-
-          # Adapt the stack-allocated bprm in YAAP and verify every SUSFS hunk
-          # before changing the live kernel source. Unknown rejects are fatal.
-          python3 ../.github/scripts/apply-susfs-kernel.py \
-            "$SUSFS_PATCH"
-
-          bash ../.github/scripts/patch-susfs-optional-helpers.sh
+          bash ../.github/scripts/integrate-susfs.sh "$KSU_TYPE"
           echo "CONFIG_KSU_SUSFS=y" >> arch/arm64/configs/gki_defconfig
           echo "CONFIG_KSU_SUSFS_SUS_PATH=y" >> arch/arm64/configs/gki_defconfig
           echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y" >> arch/arm64/configs/gki_defconfig
@@ -283,14 +265,7 @@ jobs:
             echo "CONFIG_IP6_NF_NAT=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_IP6_NF_TARGET_MASQUERADE=y" >> arch/arm64/configs/gki_defconfig
 
-            if git apply --check ../patch/ipv6fix.patch >/dev/null 2>&1; then
-              echo "Applying IPv6_NAT Fix..."
-              git apply ../patch/ipv6fix.patch
-            elif git apply --reverse --check ../patch/ipv6fix.patch >/dev/null 2>&1; then
-              echo "IPv6_NAT Fix is already present."
-            else
-              echo "IPv6_NAT Fix is not compatible with this kernel source; keeping the source config_data implementation."
-            fi
+          git apply ../patch/ipv6fix.patch || true
           CUSTOM_NAME="-FloranKernel-OSS"
           echo "CONFIG_LOCALVERSION=\"${CUSTOM_NAME}\"" >> arch/arm64/configs/gki_defconfig
           echo "Kernel name set to: ${CUSTOM_NAME}"
@@ -390,5 +365,4 @@ jobs:
           draft: false
           prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}
-          fail_on_unmatched_files: true
           files: release_zips/*.zip

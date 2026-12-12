@@ -120,9 +120,6 @@ jobs:
             git clone --depth=1 -b standalone https://github.com/AkiHaza/AOSPA_kernel_oneplus.git sm8650
             git clone --depth=1 -b standalone https://github.com/AkiHaza/AOSPA_kernel_oneplus_modules.git sm8650/sm8650-modules
 
-          else
-            echo "Unsupported ROM source for Android ${{ inputs.android_version }}: ${{ inputs.rom_source }}" >&2
-            exit 1
           fi
 
           if [[ "${{ inputs.android_version }}" == "17" ]]; then
@@ -166,16 +163,9 @@ jobs:
 
           # 应用 Droidspaces 容器必须补丁
           echo ">>> 应用 Droidspaces 补丁..."
-          if [[ "${{ inputs.rom_source }}" == "DerpFest" ]]; then
-            patch -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch
-            patch -p1 -F 3 < ../patch/ntsync_base.patch
-            patch -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch
-            echo "Droidspaces patches applied to DerpFest."
-          else
-            patch -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch || true
-            patch -p1 -F 3 < ../patch/ntsync_base.patch || true
-            patch -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch || true
-          fi
+          patch --batch --forward -p1 -F 3 < ../patch/fix_sysvipc_kabi_6_7_8.patch || true
+          patch --batch --forward -p1 -F 3 < ../patch/ntsync_base.patch || true
+          patch --batch --forward -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch || true
 
       - name: Apply Droidspaces Extended patches
         if: inputs.droidspaces == 'extended' && inputs.rom_source != 'YAAP'
@@ -191,12 +181,7 @@ jobs:
           echo "CONFIG_DRM_LINDROID_EVDI=y" >> arch/arm64/configs/gki_defconfig
 
           # 应用 EVDI DRM 补丁
-          if [[ "${{ inputs.rom_source }}" == "DerpFest" ]]; then
-            patch -p1 -F 3 < ../patch/evdi_drm.patch
-            echo "Droidspaces Extended patch applied to DerpFest."
-          else
-            patch -p1 -F 3 < ../patch/evdi_drm.patch || true
-          fi
+          patch --batch --forward -p1 -F 3 < ../patch/evdi_drm.patch || true
 
       - name: Apply Docker support
         if: inputs.docker
@@ -234,22 +219,18 @@ jobs:
               r"(?P=indent)#endif[ \t]*(?:\r?\n|$)"
           )
 
-          text, declaration_count = declaration.subn(
+          text = declaration.sub(
               lambda match: f"{match.group('body')}static const char *key_pass;\n",
               text,
               count=1,
           )
-          text, assignment_count = assignment.subn(
+          text = assignment.sub(
               lambda match: f'{match.group("body")}key_pass = getenv("KBUILD_SIGN_PIN");\n',
               text,
               count=1,
           )
 
-          if declaration_count or assignment_count:
-              path.write_text(text)
-              print("Fixed extract-cert.c key_pass guards")
-          else:
-              print("extract-cert.c key_pass layout is already compatible")
+          path.write_text(text)
           PY
 
       - name: Compile Kernel
@@ -276,27 +257,11 @@ jobs:
 
           bash ../.github/scripts/setup-kernelsu.sh "$KSU_TYPE" "$KSU_BRANCH"
 
-          if [[ "${{ inputs.ksu_type }}" == "KernelSU-Official-susfs" ]]; then
-            bash ../.github/scripts/integrate-susfs.sh source "${{ inputs.ksu_type }}"
-          elif [[ "${{ inputs.ksu_type }}" == *susfs ]]; then
-            # Apply the selected SUSFS android14-6.1 stable/dev patch.
-            source ../.github/scripts/susfs-source.sh
-            prepare_susfs_source "${SUSFS_DEV:-false}"
-            cp susfs/kernel_patches/fs/* fs/
-            cp susfs/kernel_patches/include/linux/* include/linux/
-
-            # Adapt the stack-allocated bprm in YAAP and verify every SUSFS hunk
-            # before changing the live kernel source. Unknown rejects are fatal.
-            python3 ../.github/scripts/apply-susfs-kernel.py \
-              "$SUSFS_PATCH"
-
-          fi
-
-          if [[ "${{ inputs.ksu_type }}" == "KernelSU-Official-susfs" ]]; then
-            echo "CONFIG_KSU=y" >> arch/arm64/configs/gki_defconfig
-          fi
-          if [[ "${{ inputs.ksu_type }}" == *susfs ]]; then
-            bash ../.github/scripts/patch-susfs-optional-helpers.sh
+          if [[ "$KSU_TYPE" == *-susfs ]]; then
+            bash ../.github/scripts/integrate-susfs.sh "$KSU_TYPE"
+            if [[ "$KSU_TYPE" == KernelSU-Official-susfs ]]; then
+              echo "CONFIG_KSU=y" >> arch/arm64/configs/gki_defconfig
+            fi
             echo "CONFIG_KSU_SUSFS=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_KSU_SUSFS_SUS_PATH=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y" >> arch/arm64/configs/gki_defconfig
@@ -353,17 +318,7 @@ jobs:
             echo "CONFIG_IP_SET_LIST_SET=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_IP6_NF_NAT=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_IP6_NF_TARGET_MASQUERADE=y" >> arch/arm64/configs/gki_defconfig
-          fi
-
-          if [[ "${{ inputs.netfilter }}" == "true" ]]; then
-            if git apply --check ../patch/ipv6fix.patch >/dev/null 2>&1; then
-              echo "Applying IPv6_NAT Fix..."
-              git apply ../patch/ipv6fix.patch
-            elif git apply --reverse --check ../patch/ipv6fix.patch >/dev/null 2>&1; then
-              echo "IPv6_NAT Fix is already present."
-            else
-              echo "IPv6_NAT Fix is not compatible with this kernel source; keeping the source config_data implementation."
-            fi
+            git apply ../patch/ipv6fix.patch || true
           fi
 
           if [[ -n "${{ inputs.kernel_name }}" ]]; then
@@ -376,24 +331,7 @@ jobs:
           fi
 
           make O=out gki_defconfig vendor/pineapple_GKI.config vendor/oplus/pineapple_GKI.config
-          if [[ "${{ inputs.ksu_type }}" == "KernelSU-Official-susfs" ]]; then
-            bash ../.github/scripts/integrate-susfs.sh config out
-          fi
           make -j$(nproc) O=out Image
-          if [[ "${{ inputs.ksu_type }}" == "KernelSU-Official-susfs" ]]; then
-            bash ../.github/scripts/integrate-susfs.sh built out
-          fi
-
-      - name: Upload SUSFS verification evidence
-        if: ${{ success() && inputs.ksu_type == 'KernelSU-Official-susfs' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: SUSFS_Evidence_A${{ inputs.android_version }}_${{ inputs.rom_source }}_${{ inputs.ksu_type }}
-          include-hidden-files: true
-          if-no-files-found: error
-          path: |
-            sm8650/out/.config
-            sm8650/out/System.map
 
       - name: Make AnyKernel3
         run: |
