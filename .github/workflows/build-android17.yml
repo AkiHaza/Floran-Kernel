@@ -39,6 +39,12 @@ on:
         type: boolean
         default: false
 
+      nomount:
+        description: "Enable NoMount Built-in Support"
+        required: false
+        type: boolean
+        default: false
+
       droidspaces:
         description: "Droidspaces Container Support"
         required: true
@@ -92,6 +98,7 @@ jobs:
       ksu_type: ${{ inputs.ksu_type }}
       ksu_branch: ${{ inputs.ksu_branch }}
       susfs_dev: ${{ inputs.susfs_dev }}
+      nomount: ${{ inputs.nomount }}
       netfilter: ${{ inputs.netfilter }}
       ccm: ${{ inputs.ccm }}
       droidspaces: ${{ inputs.rom_source != 'YAAP' && inputs.droidspaces || 'none' }}

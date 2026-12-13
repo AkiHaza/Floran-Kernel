@@ -30,6 +30,12 @@ on:
         type: boolean
         default: false
 
+      nomount:
+        description: "Enable NoMount Built-in Support"
+        required: false
+        type: boolean
+        default: false
+
       netfilter:
         description: "Enable IPSET & IPv6_NAT"
         required: true
@@ -238,6 +244,7 @@ jobs:
           KSU_TYPE: ${{ inputs.ksu_type }}
           KSU_BRANCH: ${{ inputs.ksu_branch }}
           SUSFS_DEV: ${{ inputs.susfs_dev }}
+          NOMOUNT: ${{ inputs.nomount }}
         run: |
           if [[ "${{ inputs.android_version }}" == "17" ]]; then
             CLANG_VERSION="clang-r596125"
@@ -271,6 +278,10 @@ jobs:
             echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y" >> arch/arm64/configs/gki_defconfig
             echo "CONFIG_KSU_SUSFS_SUS_MAP=y" >> arch/arm64/configs/gki_defconfig
+          fi
+
+          if [[ "$NOMOUNT" == "true" ]]; then
+            echo "CONFIG_NOMOUNT=y" >> arch/arm64/configs/gki_defconfig
           fi
 
           touch ./.scmversion
@@ -449,6 +460,7 @@ jobs:
             | Android | ${{ inputs.android_version }} |
             | Clang | [${{ env.CLANG_VERSION }}](${{ env.CLANG_URL }}) |
             | KernelSU | ${{ env.KSU_TYPENAME }} |
+            | NoMount (defconfig) | ${{ inputs.nomount }} |
             | Droidspaces | ${{ inputs.droidspaces }} |
             | Built at | ${{ env.TIME_FORM }} |
 

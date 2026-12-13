@@ -23,6 +23,7 @@
   - 上述方案的 SUSFS 变体（部分组合）
   - 不集成 KernelSU
 - 可选功能：
+  - NoMount 内置配置（默认关闭，需内核源码已集成驱动）
   - BBR、ECN 与 FQ 队列调度
   - IPSet 与 IPv6 NAT
   - Droidspaces 容器支持
@@ -55,6 +56,7 @@
 | `ksu_branch` | 单独构建时指定所选 KernelSU 方案的源码分支；留空使用默认值。例如 BakaSU 可填写 `sync-up`。 |
 | `bakasu_branch` / `kernelsu_next_branch` | 矩阵构建中分别覆盖 BakaSU、KernelSU-Next 的源码分支，互不影响；留空使用各自默认值。 |
 | `susfs_dev` | 布尔开关，默认关闭；开启使用 6.1 的 `gki-android14-6.1-dev` 分支，关闭使用 `gki-android14-6.1` 稳定分支。仅带 `susfs` 的方案使用此参数。 |
+| `nomount` | 勾选 `Enable NoMount Built-in Support` 后向 `gki_defconfig` 追加 `CONFIG_NOMOUNT=y`，默认关闭。 |
 | `Enable IPSET & IPv6_NAT` | 启用 IPSet、IPv6 NAT 及相关 Netfilter 配置。 |
 | `Enable BBR & ECN` | 启用 BBR、ECN 与 FQ。 |
 | `Droidspaces Container Support` | 选择 `none`、`standard` 或 `extended` 容器支持。YAAP 不应用 Droidspaces 补丁。 |
@@ -124,6 +126,12 @@ AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其�
 - [KernelSU](https://github.com/tiann/KernelSU)
 - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)
 - [BakaSU](https://github.com/Baka-SU/BakaSU)
+
+## NoMount 内置支持
+
+Android 16、Android 17 单独构建和矩阵构建均提供 `nomount` 开关，独立于 KernelSU 方案和 SUSFS。工作流只追加配置，不下载或集成 NoMount 驱动。所选内核源码需已支持 `CONFIG_NOMOUNT`，否则该配置不会生效。ZIP 文件名不变，Release 说明仅列出开关状态。
+
+即使内核已内置驱动，如需使用 NoMount 管理模块，仍需通过兼容的管理器安装 [NoMount 元模块](https://github.com/maxsteeel/nomount/releases) 并重启。
 
 ## Droidspaces 容器支持
 
