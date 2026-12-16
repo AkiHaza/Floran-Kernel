@@ -80,7 +80,7 @@
 
 单独构建工作流使用以下上游与分支：
 
-矩阵构建工作流构建 `YAAP-17`、`Crdroid-17`、`LineageOS` 与 `AOSPA`；其中 YAAP-17、Crdroid-17 和 AOSPA 使用 Android 17 的 `clang-r596125`，LineageOS 使用 Android 16 的 `clang-r563880c`。矩阵不再构建 crDroid 16，仍可通过单独构建工作流选择。YAAP-17 跳过 Droidspaces 与通用性能优化。
+矩阵构建包含 `YAAP-17`、`Crdroid-17` 和 `LineageOS`。YAAP-17 与 Crdroid-17 使用 Android 17 的 `clang-r596125`，LineageOS 使用 Android 16 的 `clang-r563880c`。YAAP-17 跳过 Droidspaces 与通用性能优化。AOSPA（Android 17）和 crDroid（Android 16）仍可通过单独构建工作流选择。
 
 Android 17 使用的 Clang 工具链产物：[`clang-r596125.tar.gz`](https://github.com/AkiHaza/Floran-Kernel/releases/download/toolchain-r596125/linux-x86-refs_heads_android17-release-clang-r596125.tar.gz)
 
