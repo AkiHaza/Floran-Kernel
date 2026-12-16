@@ -116,7 +116,7 @@ AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其�
 
 单独构建可通过 `ksu_branch` 覆盖所选方案的分支。例如选择 `BakaSU-susfs` 并填写 `ksu_branch=sync-up`，即可使用 BakaSU 的 `sync-up` 分支。矩阵构建通过 `bakasu_branch` 和 `kernelsu_next_branch` 分别设置两个方案，避免将 BakaSU 的分支名套用到 KernelSU-Next。留空时，KernelSU Official、BakaSU 使用 `main`；KernelSU-Next 使用现有 pershoot 仓库的 `dev-susfs`。选择 `None` 时忽略分支输入。
 
-工作流克隆 KernelSU 后，先核对当前分支与指定分支是否一致、对应的远程分支是否存在，再执行 `kernel/setup.sh`。Actions 日志与摘要记录的是克隆时的分支和提交，安装后不再复核分支、提交或驱动链接。克隆保留完整提交历史，供 KernelSU 计算版本号。
+工作流使用 `git clone --branch` 拉取所选 KernelSU 分支；仓库或分支无法获取时由 Git 命令直接报错。Actions 日志与摘要记录克隆分支和提交，克隆保留完整提交历史，供 KernelSU 计算版本号。
 
 选择带 `susfs` 的方案时，工作流固定使用 [simonpunk/susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) 的 `android14-6.1` 分支系列。`susfs_dev` 只控制是否使用 dev 分支，不支持填写自定义分支名；ROM 的 Android 16 / 17 版本不影响此选择。
 
@@ -127,9 +127,9 @@ AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其�
 
 例如单独构建填写 `ksu_branch=sync-up` 并勾选 `susfs_dev`，或矩阵构建填写 `bakasu_branch=sync-up` 并勾选 `susfs_dev`。稳定版与 dev 版均使用补丁文件 `50_add_susfs_in_gki-android14-6.1.patch`，文件名不附加 `-dev`；官方 SUSFS 方案与其他方案使用同一开关。
 
-单独构建与矩阵构建均通过 `.github/scripts/integrate-susfs.sh` 集成 SUSFS。`KernelSU-Official-susfs` 还会直接应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`。所有方案均不额外核验最终配置、编译产物或符号表，打包成功不代表各项功能均已生效。
+单独构建与矩阵构建通过 `.github/actions/kernel-integrations/action.yml` 集成 KernelSU 和 SUSFS。`KernelSU-Official-susfs` 还会直接应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`。所有方案均不额外核验最终配置、编译产物或符号表，打包成功不代表各项功能均已生效。
 
-`.github/scripts/apply-susfs-kernel.py` 检查补丁格式和目标路径，在临时目录中按 GNU patch 的默认上下文容差应用内核补丁。脚本保留对 `fs/exec.c`、`clone_mnt()` 和相关声明差异的适配。若有未解决的冲突，脚本保留 `.rej` 文件并终止构建，不写回临时目录中的目标文件。
+SUSFS 内核补丁适配代码内嵌在上述工作流 Action 中：它在临时目录里应用补丁，并保留对 `fs/exec.c`、`clone_mnt()` 和相关声明差异的适配。若有未解决的冲突，构建会保留 `.rej` 文件并终止，不会将临时目录中的未完成补丁写回内核源码。
 
 工作流会尝试应用 SUSFS 可选辅助函数补丁，让辅助函数与调用方使用同一个 `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER` 开关。此补丁和 IPv6 NAT 兼容补丁应用失败时，工作流会继续执行，后续编译错误仍会终止构建。
 

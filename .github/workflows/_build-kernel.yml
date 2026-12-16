@@ -239,11 +239,15 @@ jobs:
           path.write_text(text)
           PY
 
+      - name: Integrate KernelSU and SUSFS
+        uses: ./.github/actions/kernel-integrations
+        with:
+          ksu_type: ${{ inputs.ksu_type }}
+          ksu_branch: ${{ inputs.ksu_branch }}
+          susfs_dev: ${{ inputs.susfs_dev }}
+
       - name: Compile Kernel
         env:
-          KSU_TYPE: ${{ inputs.ksu_type }}
-          KSU_BRANCH: ${{ inputs.ksu_branch }}
-          SUSFS_DEV: ${{ inputs.susfs_dev }}
           NOMOUNT: ${{ inputs.nomount }}
         run: |
           if [[ "${{ inputs.android_version }}" == "17" ]]; then
@@ -261,24 +265,6 @@ jobs:
           echo "Using ${CLANG_VERSION}: $(clang --version | head -n 1)"
 
           cd sm8650
-
-          bash ../.github/scripts/setup-kernelsu.sh "$KSU_TYPE" "$KSU_BRANCH"
-
-          if [[ "$KSU_TYPE" == *-susfs ]]; then
-            bash ../.github/scripts/integrate-susfs.sh "$KSU_TYPE"
-            if [[ "$KSU_TYPE" == KernelSU-Official-susfs ]]; then
-              echo "CONFIG_KSU=y" >> arch/arm64/configs/gki_defconfig
-            fi
-            echo "CONFIG_KSU_SUSFS=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_SUS_PATH=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_SUS_KSTAT=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y" >> arch/arm64/configs/gki_defconfig
-            echo "CONFIG_KSU_SUSFS_SUS_MAP=y" >> arch/arm64/configs/gki_defconfig
-          fi
 
           if [[ "$NOMOUNT" == "true" ]]; then
             echo "CONFIG_NOMOUNT=y" >> arch/arm64/configs/gki_defconfig
