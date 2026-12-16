@@ -44,6 +44,7 @@ on:
 
 jobs:
   build:
+    name: build (${{ matrix.rom_source }}, ${{ matrix.ksu_type }})
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -318,6 +319,8 @@ jobs:
   release:
     if: ${{ always() && needs.build.result != 'cancelled' }}
     needs: build
+    outputs:
+      release_url: ${{ steps.create_release.outputs.url }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -356,6 +359,7 @@ jobs:
           echo "REL_TITLE=Floran Kernel Build Release" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release
+        id: create_release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: "${{ env.REL_TAG }}"
@@ -377,3 +381,116 @@ jobs:
           prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}
           files: release_zips/*.zip
+
+  notify:
+    name: Notify Telegram
+    if: ${{ always() }}
+    needs: [build, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: read
+    steps:
+      - name: Send matrix build summary
+        uses: actions/github-script@v8
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_MESSAGE_THREAD_ID: ${{ secrets.TELEGRAM_MESSAGE_THREAD_ID }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          RELEASE_URL: ${{ needs.release.outputs.release_url }}
+          DROIDSPACES: ${{ inputs.droidspaces }}
+          DOCKER: ${{ inputs.docker }}
+          NOMOUNT: ${{ inputs.nomount }}
+        with:
+          script: |
+            const env = process.env;
+            if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+              await core.summary.addRaw('Telegram skipped: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Actions secrets.').write();
+              return;
+            }
+            const threadId = Number(env.TELEGRAM_MESSAGE_THREAD_ID || '8');
+            if (!Number.isSafeInteger(threadId) || threadId < 1) {
+              const note = 'Telegram skipped: TELEGRAM_MESSAGE_THREAD_ID must be a positive integer.';
+              core.warning(note);
+              await core.summary.addRaw(note).write();
+              return;
+            }
+
+            const escapeHtml = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+              .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+            const roms = ['YAAP-17', 'Crdroid-17', 'LineageOS', 'AOSPA'];
+            const variants = roms.flatMap(rom => ['KernelSU-Next-susfs', 'BakaSU-susfs'].map(ksu => ({
+              job: `build (${rom}, ${ksu})`, label: `${rom} / ${ksu}`
+            })));
+            const states = new Map();
+            try {
+              // A retry may include only the failed combinations. Prefer the newest result for each job.
+              for (let n = Number(env.GITHUB_RUN_ATTEMPT); n > 0 && states.size < variants.length; n--) {
+                const rows = await github.paginate(
+                  'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs',
+                  {...context.repo, run_id: context.runId, attempt_number: n, per_page: 100}
+                );
+                for (const {job} of variants) {
+                  const row = rows.find(r => r.name === job);
+                  if (row && !states.has(job)) states.set(job, row.conclusion);
+                }
+              }
+            } catch {
+              core.warning('Could not read all matrix job results.');
+            }
+
+            const labels = {success: '✅ 成功', failure: '❌ 失败', cancelled: '⏹ 已取消', timed_out: '⏱ 超时', skipped: '⏭ 未运行'};
+            const results = variants.map(({job, label}) => {
+              const state = states.get(job) || (env.BUILD_RESULT === 'success' ? 'success' : 'unknown');
+              return {state, line: `${labels[state] || '❔ 状态未知'} ${label}`};
+            });
+            const succeeded = results.filter(r => r.state === 'success').length;
+            let title = '构建失败';
+            if (succeeded === results.length) title = '构建成功';
+            else if (env.BUILD_RESULT === 'cancelled') title = '构建已取消';
+            else if (results.some(r => !labels[r.state])) title = '构建状态未完全获取';
+            else if (succeeded) title = `部分成功（${succeeded}/${results.length}）`;
+
+            const features = [
+              `Droidspaces：${escapeHtml(env.DROIDSPACES)}${env.DROIDSPACES !== 'none' ? '（YAAP-17 除外）' : ''}`,
+              `Docker：${env.DOCKER === 'true' ? '开启' : '关闭'}`,
+              `NoMount：${env.NOMOUNT === 'true' ? '开启' : '关闭'}`,
+              'IPSET &amp; IPv6_NAT',
+              'BBR &amp; ECN',
+              'O2 优化（YAAP-17 除外）'
+            ];
+            const runUrl = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${context.runId}/attempts/${env.GITHUB_RUN_ATTEMPT}`;
+            const releaseLabels = {success: '已发布，链接暂不可用', failure: '❌ 发布失败', cancelled: '⏹ 发布已取消', skipped: '⏭ 未执行'};
+            const download = env.RELEASE_RESULT === 'success' && env.RELEASE_URL
+              ? `Download: <a href="${escapeHtml(env.RELEASE_URL)}">GitHub Release</a>`
+              : `Release：${releaseLabels[env.RELEASE_RESULT] || '❔ 状态未知'}`;
+            const text = [
+              `<b>Floran Kernel ${title}</b>`,
+              `分支：<code>${escapeHtml(env.GITHUB_REF_NAME)}</code> · <a href="${escapeHtml(runUrl)}">构建 #${env.GITHUB_RUN_NUMBER}</a>`,
+              `<b>构建情况：</b>\n<blockquote expandable>${results.map(r => r.line).join('\n')}</blockquote>`,
+              `特性支持\n<blockquote expandable>${features.join('\n')}</blockquote>`,
+              download,
+              '#FloranKernel #LineageOS #YAAP #GKI'
+            ].join('\n\n');
+
+            try {
+              const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+                method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                  chat_id: env.TELEGRAM_CHAT_ID, message_thread_id: threadId, text,
+                  parse_mode: 'HTML', link_preview_options: {is_disabled: true}
+                })
+              });
+              if (!response.ok || !(await response.json()).ok) throw new Error(String(response.status));
+            } catch (error) {
+              const code = /^\d{3}$/.test(error.message) ? ` (HTTP ${error.message})` : '';
+              const note = `Telegram delivery not confirmed${code}. Check the bot token, chat ID, topic and group permissions.`;
+              core.warning(note);
+              await core.summary.addRaw(note).write();
+              return;
+            }
+            await core.summary.addRaw('Telegram build summary sent.').write();

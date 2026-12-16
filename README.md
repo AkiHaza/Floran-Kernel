@@ -64,6 +64,16 @@
 | `Custom Kernel Name` | 设置内核附加版本名。脚本会自动补上 `-` 前缀。 |
 | `创建 GitHub Release？` | 是否在构建成功后创建并上传 GitHub Release。 |
 
+## Telegram 构建推送
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions → New repository secret** 中添加：
+
+- `TELEGRAM_BOT_TOKEN`：由 @BotFather 创建的机器人 Token。
+- `TELEGRAM_CHAT_ID`：目标群组的数字 Chat ID；先将机器人加入群组并允许其发言。私有超级群消息链接 `https://t.me/c/1234567890/42` 对应的 Chat ID 是 `-1001234567890`；请使用目标群的消息链接，不要使用邀请链接或机器人 ID。
+- `TELEGRAM_MESSAGE_THREAD_ID`：可选，默认话题 ID 为 `8`。如需发送到其他话题，填写对应的消息线程 ID。
+
+只有 [Matrix Build](.github/workflows/matrixbuild.yml) 会在构建和发布结束后推送一条消息。工作流内的 `Notify Telegram` 任务将各 ROM 与 KernelSU 组合的结果、特性支持分成两个可折叠的引用块。点击构建编号可查看日志，发布成功时可通过 `Download: GitHub Release` 打开下载页。未配置 Bot Token 或 Chat ID 时跳过推送；推送失败也不会改变内核构建结果。
+
 ## ROM 源码与分支
 
 单独构建工作流使用以下上游与分支：
