@@ -454,6 +454,21 @@ jobs:
             else if (results.some(r => !labels[r.state])) title = '构建状态未完全获取';
             else if (succeeded) title = `部分成功（${succeeded}/${results.length}）`;
 
+            // The waffle OTA filename carries the build date, which can differ from the commit date.
+            let yaapVersion = '暂未获取';
+            try {
+              const ota = await fetch('https://raw.githubusercontent.com/yaap/ota-info/full-signed-1/waffle/waffle.json', {
+                signal: AbortSignal.timeout(10000)
+              });
+              if (!ota.ok) throw new Error('OTA request failed');
+              const {response} = await ota.json();
+              const versions = response.map(item => item?.filename?.match(/^YAAP-.*-waffle-(\d{8})\.zip$/)?.[1]).filter(Boolean);
+              if (!versions.length) throw new Error('Missing waffle OTA filename');
+              yaapVersion = versions.sort().at(-1);
+            } catch {
+              core.warning('Could not read the latest YAAP waffle OTA version.');
+            }
+
             const features = [
               `Droidspaces：${escapeHtml(env.DROIDSPACES)}${env.DROIDSPACES !== 'none' ? '（YAAP-17 除外）' : ''}`,
               `Docker：${env.DOCKER === 'true' ? '开启' : '关闭'}`,
@@ -472,6 +487,7 @@ jobs:
               `分支：<code>${escapeHtml(env.GITHUB_REF_NAME)}</code> · <a href="${escapeHtml(runUrl)}">构建 #${env.GITHUB_RUN_NUMBER}</a>`,
               `<b>构建情况：</b>\n<blockquote expandable>${results.map(r => r.line).join('\n')}</blockquote>`,
               `特性支持\n<blockquote expandable>${features.join('\n')}</blockquote>`,
+              `YAAP支持版本：${yaapVersion}`,
               download,
               '#FloranKernel #LineageOS #YAAP #GKI'
             ].join('\n\n');

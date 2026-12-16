@@ -74,6 +74,8 @@
 
 只有 [Matrix Build](.github/workflows/matrixbuild.yml) 会在构建和发布结束后推送一条消息。工作流内的 `Notify Telegram` 任务将各 ROM 与 KernelSU 组合的结果、特性支持分成两个可折叠的引用块。点击构建编号可查看日志，发布成功时可通过 `Download: GitHub Release` 打开下载页。未配置 Bot Token 或 Chat ID 时跳过推送；推送失败也不会改变内核构建结果。
 
+`YAAP支持版本` 取自推送时 [YAAP 的 waffle OTA 清单](https://github.com/yaap/ota-info/blob/full-signed-1/waffle/waffle.json) 中最新 ZIP 文件名的日期（`YYYYMMDD`）。获取失败时显示「暂未获取」，其余内容照常推送。该日期仅供版本对照，不代表已通过兼容性测试。
+
 ## ROM 源码与分支
 
 单独构建工作流使用以下上游与分支：
