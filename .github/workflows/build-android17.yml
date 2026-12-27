@@ -91,7 +91,7 @@ permissions:
 
 jobs:
   build:
-    uses: ./.github/workflows/_build-kernel.yml
+    uses: ./.github/workflows/build-kernel.yml
     with:
       android_version: 17
       rom_source: ${{ inputs.rom_source }}

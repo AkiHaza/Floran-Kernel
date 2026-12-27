@@ -94,7 +94,7 @@ Android 17 使用的 Clang 工具链产物：[`clang-r596125.tar.gz`](https://gi
 | 17 | Crdroid | [`crdroidandroid/android_kernel_oneplus_sm8650`](https://github.com/crdroidandroid/android_kernel_oneplus_sm8650) / `17.0` | [`crdroidandroid/android_kernel_oneplus_sm8650-modules`](https://github.com/crdroidandroid/android_kernel_oneplus_sm8650-modules) / `17.0` |
 | 16 | PixelOS | [`PixelOS-Devices/android_kernel_oneplus_sm8650`](https://github.com/PixelOS-Devices/android_kernel_oneplus_sm8650) / `sixteen-qpr2` | [`PixelOS-Devices/android_kernel_oneplus_sm8650-modules`](https://github.com/PixelOS-Devices/android_kernel_oneplus_sm8650-modules) / `sixteen-qpr2` |
 | 17 | DerpFest | [`ppanzenboeck/android_kernel_oneplus_sm8650`](https://github.com/ppanzenboeck/android_kernel_oneplus_sm8650) / `lineage-23.2` | [`ppanzenboeck/android_kernel_oneplus_sm8650-modules`](https://github.com/ppanzenboeck/android_kernel_oneplus_sm8650-modules) / `derp16.2-arb` |
-| 17 | AOSPA | [`AkiHaza/AOSPA_kernel_oneplus`](https://github.com/AkiHaza/AOSPA_kernel_oneplus) / `standalone` | [`AkiHaza/AOSPA_kernel_oneplus_modules`](https://github.com/AkiHaza/AOSPA_kernel_oneplus_modules) / `standalone` |
+| 17 | AOSPA | [`aospa-op12/android_kernel_oneplus_sm8650`](https://github.com/aospa-op12/android_kernel_oneplus_sm8650) / `standalone` | [`aospa-op12/android_kernel_oneplus_sm8650-modules`](https://github.com/aospa-op12/android_kernel_oneplus_sm8650-modules) / `standalone` |
 
 在 **Build Android17 Kernel** 中，DerpFest、LineageOS 与 AOSPA 可选择 `standard` 或 `extended` Droidspaces 支持。YAAP 会忽略此选项。
 
@@ -189,7 +189,7 @@ make O=out gki_defconfig vendor/pineapple_GKI.config vendor/oplus/pineapple_GKI.
 make -j"$(nproc)" O=out Image
 ```
 
-完整的源码拉取、补丁应用、KernelSU/SUSFS 集成与打包步骤，请以 [`.github/workflows/build-android16.yml`](.github/workflows/build-android16.yml)（Android 16）和 [`.github/workflows/build-android17.yml`](.github/workflows/build-android17.yml)（Android 17）为准；两者共享 [`.github/workflows/_build-kernel.yml`](.github/workflows/_build-kernel.yml) 中的构建逻辑。
+完整的源码拉取、补丁应用、KernelSU/SUSFS 集成与打包步骤，请以 [`.github/workflows/build-android16.yml`](.github/workflows/build-android16.yml)（Android 16）和 [`.github/workflows/build-android17.yml`](.github/workflows/build-android17.yml)（Android 17）为准；两者共享 [`.github/workflows/build-kernel.yml`](.github/workflows/build-kernel.yml) 中的构建逻辑。
 
 ## 致谢
 
