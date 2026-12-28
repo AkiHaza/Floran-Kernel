@@ -54,6 +54,7 @@
 | `ROM Kernel Source Code` / `Android 17 Kernel Source Code` | 在对应 Android 版本的工作流中选择内核源码；ROM 选项不带版本后缀，由工作流内部的 `android_version` 区分源码分支与工具链。 |
 | `KernelSU Version` | 选择 KernelSU 集成方案，或选择 `None` 构建非 KernelSU 内核。 |
 | `ksu_branch` | 单独构建时指定所选 KernelSU 方案的源码分支；留空使用默认值。例如 BakaSU 可填写 `sync-up`。 |
+| `prebuilt_tag` | 仅限 Matrix Build。上游预构建发布后自动传入本次 Release 标签，YAAP-17 按清单中的两个提交编译；留空时跟随 `seventeen`。其他 ROM 不受影响。 |
 | `bakasu_branch` / `kernelsu_next_branch` | 矩阵构建中分别覆盖 BakaSU、KernelSU-Next 的源码分支，互不影响；留空使用各自默认值。 |
 | `susfs_dev` | 布尔开关，默认关闭；开启使用 6.1 的 `gki-android14-6.1-dev` 分支，关闭使用 `gki-android14-6.1` 稳定分支。仅带 `susfs` 的方案使用此参数。 |
 | `nomount` | 勾选 `Enable NoMount Built-in Support` 后向 `gki_defconfig` 追加 `CONFIG_NOMOUNT=y`，默认关闭。 |

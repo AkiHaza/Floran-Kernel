@@ -1,8 +1,14 @@
 name: Matrix Build
+run-name: ${{ inputs.prebuilt_tag != '' && format('YAAP prebuild {0}', inputs.prebuilt_tag) || 'Matrix Build' }}
 
 on:
   workflow_dispatch:
     inputs:
+      prebuilt_tag:
+        description: "Optional YAAP prebuilt source tag"
+        required: false
+        type: string
+        default: ""
       bakasu_branch:
         description: "BakaSU branch (empty = main; example: sync-up)"
         required: false
@@ -69,11 +75,79 @@ jobs:
           sudo apt update
           sudo apt install -y bc bison flex libssl-dev libelf-dev libdw-dev build-essential lz4 git python3 curl dwarves cpio gcc-aarch64-linux-gnu
 
+      - name: Resolve YAAP prebuilt source commits
+        if: matrix.rom_source == 'YAAP-17' && inputs.prebuilt_tag != ''
+        env:
+          PREBUILT_TAG: ${{ inputs.prebuilt_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$PREBUILT_TAG" =~ ^yaap-kbuild-v1-[0-9a-f]{12}-[0-9a-f]{12}$ ]]; then
+            echo "Invalid prebuilt_tag format." >&2
+            exit 1
+          fi
+
+          gh release download "$PREBUILT_TAG" \
+            --repo AkiHaza/android_kernel_oneplus_sm8650 \
+            --pattern manifest.json \
+            --output "$RUNNER_TEMP/yaap-prebuilt-manifest.json"
+
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          _, kernel_prefix, modules_prefix = os.environ["PREBUILT_TAG"].rsplit("-", 2)
+
+          try:
+              path = Path(os.environ["RUNNER_TEMP"]) / "yaap-prebuilt-manifest.json"
+              manifest = json.loads(path.read_text(encoding="utf-8"))
+          except (OSError, UnicodeError, json.JSONDecodeError) as error:
+              raise SystemExit(f"Could not read manifest.json: {error}")
+
+          if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or manifest["schema"] != 1:
+              raise SystemExit("manifest.json must use schema 1.")
+
+          sources = (
+              ("kernel", "AkiHaza/android_kernel_oneplus_sm8650", "YAAP_KERNEL_SHA", kernel_prefix),
+              ("modules", "AkiHaza/android_kernel_oneplus_sm8650-modules", "YAAP_MODULES_SHA", modules_prefix),
+          )
+          commits = []
+          for key, repository, env_key, prefix in sources:
+              source = manifest.get(key)
+              if not isinstance(source, dict) or source.get("repo") != repository:
+                  raise SystemExit(f"manifest.json must identify {repository} as {key}.")
+              commit = source.get("commit")
+              if not isinstance(commit, str) or re.fullmatch(r"[0-9a-f]{40}", commit) is None:
+                  raise SystemExit(f"manifest.json has no valid full SHA for {repository}.")
+              if not commit.startswith(prefix):
+                  raise SystemExit(f"The manifest SHA for {repository} does not match its tag prefix.")
+              commits.append(f"{env_key}={commit}\n")
+
+          with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as github_env:
+              github_env.writelines(commits)
+          PY
+
       - name: Clone Kernel Source and Download Clang Toolchain
+        env:
+          PREBUILT_TAG: ${{ inputs.prebuilt_tag }}
         run: |
           if [[ "${{ matrix.rom_source }}" == "YAAP-17" ]]; then
-            git clone --depth=1 -b seventeen https://github.com/AkiHaza/android_kernel_oneplus_sm8650.git sm8650
-            git clone --depth=1 -b seventeen https://github.com/AkiHaza/android_kernel_oneplus_sm8650-modules.git sm8650-modules
+            if [[ -n "$PREBUILT_TAG" ]]; then
+              checkout_sha() {
+                local directory="$1" repository="$2" commit="$3"
+                git init "$directory"
+                git -C "$directory" remote add origin "$repository"
+                git -C "$directory" fetch --no-tags --depth=1 origin "$commit"
+                git -C "$directory" checkout --detach FETCH_HEAD
+                test "$(git -C "$directory" rev-parse HEAD)" = "$commit"
+              }
+              checkout_sha sm8650 https://github.com/AkiHaza/android_kernel_oneplus_sm8650.git "$YAAP_KERNEL_SHA"
+              checkout_sha sm8650-modules https://github.com/AkiHaza/android_kernel_oneplus_sm8650-modules.git "$YAAP_MODULES_SHA"
+            else
+              git clone --depth=1 -b seventeen https://github.com/AkiHaza/android_kernel_oneplus_sm8650.git sm8650
+              git clone --depth=1 -b seventeen https://github.com/AkiHaza/android_kernel_oneplus_sm8650-modules.git sm8650-modules
+            fi
           elif [[ "${{ matrix.rom_source }}" == "LineageOS" ]]; then
             git clone --depth=1 -b lineage-23.2 https://github.com/LineageOS/android_kernel_oneplus_sm8650.git sm8650
             git clone --depth=1 -b lineage-23.2 https://github.com/LineageOS/android_kernel_oneplus_sm8650-modules.git sm8650-modules
