@@ -23,21 +23,14 @@ on:
         required: false
         type: boolean
         default: false
-      droidspaces_none:
-        description: "Droidspaces (pick one) — none"
-        required: false
-        type: boolean
-        default: true
-      droidspaces_standard:
-        description: "Droidspaces (pick one) — standard"
-        required: false
-        type: boolean
-        default: false
-      droidspaces_extended:
-        description: "Droidspaces (pick one) — extended"
-        required: false
-        type: boolean
-        default: false
+      droidspaces:
+        description: "Droidspaces Container Support"
+        required: true
+        type: choice
+        options:
+          - "none"
+          - "standard"
+          - "extended"
       docker:
         description: "⚠️ DANGER: Docker support (namespaces/cgroup v2/USER_NS/overlay/btrfs). May bootloop some devices! No bridge/nftables/IPVS/CFS_BANDWIDTH (confirmed bootloop on sm8650)."
         required: true
@@ -50,40 +43,9 @@ on:
         default: ""
 
 jobs:
-  validate_inputs:
-    runs-on: ubuntu-latest
-    outputs:
-      droidspaces: ${{ steps.validate.outputs.droidspaces }}
-    steps:
-      - name: Validate exclusive selection
-        id: validate
-        run: |
-          set -euo pipefail
-          select_one() {
-            local selected=""
-            local count=0
-            local option value
-            for option in "$@"; do
-              value="${option#*=}"
-              if [[ "$value" == "true" ]]; then
-                selected="${option%%=*}"
-                count=$((count + 1))
-              fi
-            done
-            if [[ "$count" != "1" ]]; then
-              echo "::error::Select exactly one Droidspaces option."
-              return 1
-            fi
-            echo "droidspaces=${selected}" >> "$GITHUB_OUTPUT"
-          }
-          select_one none=${{ inputs.droidspaces_none }} standard=${{ inputs.droidspaces_standard }} extended=${{ inputs.droidspaces_extended }}
-
   build:
-    needs: validate_inputs
     name: build (${{ matrix.rom_source }}, ${{ matrix.ksu_type }})
     runs-on: ubuntu-latest
-    env:
-      DROIDSPACES: ${{ needs.validate_inputs.outputs.droidspaces }}
     permissions:
       actions: read
       checks: read
@@ -140,7 +102,7 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Apply Droidspaces patches
-        if: env.DROIDSPACES != 'none' && matrix.rom_source != 'YAAP-17'
+        if: inputs.droidspaces != 'none' && matrix.rom_source != 'YAAP-17'
         run: |
           cd sm8650
           
@@ -164,7 +126,7 @@ jobs:
           patch --batch --forward -p1 -F 3 < ../patch/ntsync_compat_android14-6.1.patch || true
 
       - name: Apply Droidspaces Extended patches
-        if: env.DROIDSPACES == 'extended' && matrix.rom_source != 'YAAP-17'
+        if: inputs.droidspaces == 'extended' && matrix.rom_source != 'YAAP-17'
         run: |
           cd sm8650
           
@@ -183,7 +145,7 @@ jobs:
           echo ">>> 正在启用 Docker 容器支持（能力清单与 DANGER 说明见 patch/docker.config 头）..."
           cat ../patch/docker.config >> arch/arm64/configs/gki_defconfig
           # fix_cgroup.patch 仅在同时启用 Droidspaces 时套用（纯 Docker 不碰源码）
-          if [[ "$DROIDSPACES" != "none" && "${{ matrix.rom_source }}" != "YAAP-17" ]]; then
+          if [[ "${{ inputs.droidspaces }}" != "none" && "${{ matrix.rom_source }}" != "YAAP-17" ]]; then
             patch -p1 -F 3 < ../patch/fix_cgroup.patch || true
           fi
 
@@ -314,9 +276,9 @@ jobs:
           fi
           
           if [[ "${{ matrix.rom_source }}" != "YAAP-17" ]]; then
-            if [[ "$DROIDSPACES" == "standard" ]]; then
+            if [[ "${{ inputs.droidspaces }}" == "standard" ]]; then
               ZIP_PREFIX="${ZIP_PREFIX}-dss"
-            elif [[ "$DROIDSPACES" == "extended" ]]; then
+            elif [[ "${{ inputs.droidspaces }}" == "extended" ]]; then
               ZIP_PREFIX="${ZIP_PREFIX}-dss-ext"
             fi
           fi
@@ -338,8 +300,8 @@ jobs:
           path: "*.zip"
 
   release:
-    if: ${{ always() && needs.validate_inputs.result == 'success' && needs.build.result != 'cancelled' }}
-    needs: [validate_inputs, build]
+    if: ${{ always() && needs.build.result != 'cancelled' }}
+    needs: build
     outputs:
       release_url: ${{ steps.create_release.outputs.url }}
     runs-on: ubuntu-latest
@@ -405,8 +367,8 @@ jobs:
 
   notify:
     name: Notify Telegram
-    if: ${{ always() && needs.validate_inputs.result == 'success' }}
-    needs: [validate_inputs, build, release]
+    if: ${{ always() }}
+    needs: [build, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
@@ -422,7 +384,7 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           RELEASE_RESULT: ${{ needs.release.result }}
           RELEASE_URL: ${{ needs.release.outputs.release_url }}
-          DROIDSPACES: ${{ needs.validate_inputs.outputs.droidspaces }}
+          DROIDSPACES: ${{ inputs.droidspaces }}
           DOCKER: ${{ inputs.docker }}
           NOMOUNT: ${{ inputs.nomount }}
         with:
