@@ -3,81 +3,116 @@ name: Build Android17 Kernel
 on:
   workflow_dispatch:
     inputs:
-      rom_source:
-        description: "Android 17 Kernel Source Code"
-        required: true
-        type: choice
-        options:
-          - YAAP
-          - DerpFest
-          - LineageOS
-          - Crdroid
-          - AOSPA
-
-      ksu_type:
-        description: "KernelSU Version"
-        required: true
-        type: choice
-        options:
-          - KernelSU-Official
-          - BakaSU
-          - KernelSU-Next
-          - KernelSU-Official-susfs
-          - KernelSU-Next-susfs
-          - BakaSU-susfs
-          - None
-
+      rom_yaap:
+        description: "ROM (pick one) — YAAP"
+        required: false
+        type: boolean
+        default: true
+      rom_derpfest:
+        description: "ROM (pick one) — DerpFest"
+        required: false
+        type: boolean
+        default: false
+      rom_lineageos:
+        description: "ROM (pick one) — LineageOS"
+        required: false
+        type: boolean
+        default: false
+      rom_crdroid:
+        description: "ROM (pick one) — Crdroid"
+        required: false
+        type: boolean
+        default: false
+      rom_aospa:
+        description: "ROM (pick one) — AOSPA"
+        required: false
+        type: boolean
+        default: false
+      ksu_official:
+        description: "KernelSU (pick one) — KernelSU-Official"
+        required: false
+        type: boolean
+        default: true
+      ksu_bakasu:
+        description: "KernelSU (pick one) — BakaSU"
+        required: false
+        type: boolean
+        default: false
+      ksu_next:
+        description: "KernelSU (pick one) — KernelSU-Next"
+        required: false
+        type: boolean
+        default: false
+      ksu_official_susfs:
+        description: "KernelSU (pick one) — KernelSU-Official-susfs"
+        required: false
+        type: boolean
+        default: false
+      ksu_next_susfs:
+        description: "KernelSU (pick one) — KernelSU-Next-susfs"
+        required: false
+        type: boolean
+        default: false
+      ksu_bakasu_susfs:
+        description: "KernelSU (pick one) — BakaSU-susfs"
+        required: false
+        type: boolean
+        default: false
+      ksu_none:
+        description: "KernelSU (pick one) — None"
+        required: false
+        type: boolean
+        default: false
       ksu_branch:
         description: "KernelSU branch (empty = default; BakaSU example: sync-up)"
         required: false
         type: string
         default: ""
-
       susfs_dev:
         description: "Use SUSFS android14-6.1 dev branch (off = stable)"
         required: false
         type: boolean
         default: false
-
       nomount:
         description: "Enable NoMount Built-in Support"
         required: false
         type: boolean
         default: false
-
-      droidspaces:
-        description: "Droidspaces Container Support"
-        required: true
-        type: choice
-        options:
-          - "none"
-          - "standard"
-          - "extended"
-
+      droidspaces_none:
+        description: "Droidspaces (pick one) — none"
+        required: false
+        type: boolean
+        default: true
+      droidspaces_standard:
+        description: "Droidspaces (pick one) — standard"
+        required: false
+        type: boolean
+        default: false
+      droidspaces_extended:
+        description: "Droidspaces (pick one) — extended"
+        required: false
+        type: boolean
+        default: false
       netfilter:
         description: "Enable IPSET & IPv6_NAT"
         required: true
         type: boolean
         default: true
-
       ccm:
         description: "Enable BBR & ECN"
         required: true
         type: boolean
         default: true
-
       docker:
         description: "⚠️ DANGER: Docker support (namespaces/cgroup v2/USER_NS/overlay/btrfs). May bootloop some devices! No bridge/nftables/IPVS/CFS_BANDWIDTH (confirmed bootloop on sm8650)."
         required: true
         type: boolean
         default: false
-
       kernel_name:
         description: "Custom Kernel Name"
         required: false
         type: string
         default: ""
-
       create_release:
         description: "Create GitHub Release"
         required: true
@@ -90,18 +125,70 @@ permissions:
   contents: write
 
 jobs:
+  validate_inputs:
+    runs-on: ubuntu-latest
+    outputs:
+      rom_source: ${{ steps.validate.outputs.rom_source }}
+      ksu_type: ${{ steps.validate.outputs.ksu_type }}
+      droidspaces: ${{ steps.validate.outputs.droidspaces }}
+    steps:
+      - name: Validate exclusive selections
+        id: validate
+        run: |
+          set -euo pipefail
+          select_one() {
+            local output_name="$1"
+            local group_name="$2"
+            shift 2
+            local selected=""
+            local count=0
+            local option value
+            for option in "$@"; do
+              value="${option#*=}"
+              if [[ "$value" == "true" ]]; then
+                selected="${option%%=*}"
+                count=$((count + 1))
+              fi
+            done
+            if [[ "$count" != "1" ]]; then
+              echo "::error::Select exactly one ${group_name} option."
+              return 1
+            fi
+            echo "${output_name}=${selected}" >> "$GITHUB_OUTPUT"
+          }
+
+          select_one rom_source ROM \
+            YAAP=${{ inputs.rom_yaap }} \
+            DerpFest=${{ inputs.rom_derpfest }} \
+            LineageOS=${{ inputs.rom_lineageos }} \
+            Crdroid=${{ inputs.rom_crdroid }} \
+            AOSPA=${{ inputs.rom_aospa }}
+          select_one ksu_type KernelSU \
+            KernelSU-Official=${{ inputs.ksu_official }} \
+            BakaSU=${{ inputs.ksu_bakasu }} \
+            KernelSU-Next=${{ inputs.ksu_next }} \
+            KernelSU-Official-susfs=${{ inputs.ksu_official_susfs }} \
+            KernelSU-Next-susfs=${{ inputs.ksu_next_susfs }} \
+            BakaSU-susfs=${{ inputs.ksu_bakasu_susfs }} \
+            None=${{ inputs.ksu_none }}
+          select_one droidspaces Droidspaces \
+            none=${{ inputs.droidspaces_none }} \
+            standard=${{ inputs.droidspaces_standard }} \
+            extended=${{ inputs.droidspaces_extended }}
+
   build:
+    needs: validate_inputs
     uses: ./.github/workflows/build-kernel.yml
     with:
       android_version: 17
-      rom_source: ${{ inputs.rom_source }}
-      ksu_type: ${{ inputs.ksu_type }}
+      rom_source: ${{ needs.validate_inputs.outputs.rom_source }}
+      ksu_type: ${{ needs.validate_inputs.outputs.ksu_type }}
       ksu_branch: ${{ inputs.ksu_branch }}
       susfs_dev: ${{ inputs.susfs_dev }}
       nomount: ${{ inputs.nomount }}
       netfilter: ${{ inputs.netfilter }}
       ccm: ${{ inputs.ccm }}
-      droidspaces: ${{ inputs.rom_source != 'YAAP' && inputs.droidspaces || 'none' }}
+      droidspaces: ${{ inputs.rom_yaap && 'none' || needs.validate_inputs.outputs.droidspaces }}
       docker: ${{ inputs.docker }}
       kernel_name: ${{ inputs.kernel_name }}
       create_release: ${{ inputs.create_release }}

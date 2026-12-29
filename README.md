@@ -47,22 +47,24 @@
 
 ### 构建参数
 
+ROM、KernelSU 与 Droidspaces 均为布尔复选框单选组，每组必须且只能启用一个。切换时先取消默认项，校验失败会在构建前停止。默认选择 YAAP、KernelSU-Official 和 Droidspaces none。Android 17 选择 AOSPA 的 API 示例为 `rom_yaap=false`、`rom_aospa=true`。
+
 | 参数 | 说明 |
 |---|---|
 | `Build Android16 Kernel` | 选择并构建 `YAAP`、`LineageOS`、`Crdroid` 或 `PixelOS` 内核；该工作流提供 Droidspaces 等通用选项。 |
 | `Build Android17 Kernel` | 选择并构建 `YAAP`、`DerpFest`、`LineageOS`、`Crdroid` 或 `AOSPA` 内核；Android 17 工作流固定使用 `clang-r596125`。 |
-| `ROM Kernel Source Code` / `Android 17 Kernel Source Code` | 在对应 Android 版本的工作流中选择内核源码；ROM 选项不带版本后缀，由工作流内部的 `android_version` 区分源码分支与工具链。 |
-| `KernelSU Version` | 选择 KernelSU 集成方案，或选择 `None` 构建非 KernelSU 内核。 |
-| `ksu_branch` | 单独构建时指定所选 KernelSU 方案的源码分支；留空使用默认值。例如 BakaSU 可填写 `sync-up`。 |
-| `bakasu_branch` / `kernelsu_next_branch` | 矩阵构建中分别覆盖 BakaSU、KernelSU-Next 的源码分支，互不影响；留空使用各自默认值。 |
+| ROM 选择开关 | Android 16 / 17 各自提供独立布尔复选框。ROM 选项不带版本后缀，由工作流内部的 `android_version` 区分源码分支与工具链。 |
+| KernelSU 选择开关 | 每个方案（包括 `None`）都有独立布尔复选框。 |
+| `ksu_branch` | 单独构建时直接填写所选 KernelSU 方案的源码分支；留空使用默认值。例如 BakaSU 可填写 `sync-up`。 |
+| `bakasu_branch` / `kernelsu_next_branch` | 矩阵构建中分别直接覆盖 BakaSU、KernelSU-Next 的源码分支，互不影响；留空使用各自默认值。 |
 | `susfs_dev` | 布尔开关，默认关闭；开启使用 6.1 的 `gki-android14-6.1-dev` 分支，关闭使用 `gki-android14-6.1` 稳定分支。仅带 `susfs` 的方案使用此参数。 |
 | `nomount` | 勾选 `Enable NoMount Built-in Support` 后向 `gki_defconfig` 追加 `CONFIG_NOMOUNT=y`，默认关闭。 |
 | `Enable IPSET & IPv6_NAT` | 启用 IPSet、IPv6 NAT 及相关 Netfilter 配置。 |
 | `Enable BBR & ECN` | 启用 BBR、ECN 与 FQ。 |
-| `Droidspaces Container Support` | 选择 `none`、`standard` 或 `extended` 容器支持。YAAP 不应用 Droidspaces 补丁。 |
+| Droidspaces 开关 | `none`、`standard`、`extended` 各有独立布尔复选框。YAAP 不应用 Droidspaces 补丁。 |
 | `Docker Container Support` | ⚠️ DANGER：追加 `patch/docker.config` 单一片段（namespaces/cgroup v2/USER_NS/overlay/btrfs），可能导致部分机型 bootloop。 |
 | `Custom Kernel Name` | 设置内核附加版本名。脚本会自动补上 `-` 前缀。 |
-| `创建 GitHub Release？` | 是否在构建成功后创建并上传 GitHub Release。 |
+| `create_release` / `release_version` | `create_release` 控制是否创建并上传 GitHub Release；矩阵构建可直接填写 `release_version`，留空使用自动日期版本。 |
 
 ## Telegram 构建推送
 
