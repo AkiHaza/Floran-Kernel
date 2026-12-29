@@ -33,7 +33,7 @@ on:
           - "extended"
       docker:
         description: "⚠️ DANGER: Docker support (namespaces/cgroup v2/USER_NS/overlay/btrfs). May bootloop some devices! No bridge/nftables/IPVS/CFS_BANDWIDTH (confirmed bootloop on sm8650)."
-        required: true
+        required: false
         type: boolean
         default: false
       release_version:
