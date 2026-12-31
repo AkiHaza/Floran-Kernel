@@ -56,6 +56,7 @@
 | `ksu_branch` | 单独构建时指定所选 KernelSU 方案的源码分支；留空使用默认值。例如 BakaSU 可填写 `sync-up`。 |
 | `bakasu_branch` / `kernelsu_next_branch` | 矩阵构建中分别覆盖 BakaSU、KernelSU-Next 的源码分支，互不影响；留空使用各自默认值。 |
 | `susfs_dev` | 布尔开关，默认关闭；开启使用 6.1 的 `gki-android14-6.1-dev` 分支，关闭使用 `gki-android14-6.1` 稳定分支。仅带 `susfs` 的方案使用此参数。 |
+| `enable_lineage_selinux_hide` | 勾选 `enable lineage selinux hide` 后集成 [Yukari 的 Lineage SELinux 补丁](#lineage-selinux-hide)。默认关闭，需选择 KernelSU 方案。 |
 | `nomount` | 勾选 `Enable NoMount Built-in Support` 后向 `gki_defconfig` 追加 `CONFIG_NOMOUNT=y`，默认关闭。 |
 | `Enable IPSET & IPv6_NAT` | 启用 IPSet、IPv6 NAT 及相关 Netfilter 配置。 |
 | `Enable BBR & ECN` | 启用 BBR、ECN 与 FQ。 |
@@ -127,7 +128,7 @@ AOSPA 的模块源码放在内核目录内的 `sm8650/sm8650-modules`，与其�
 
 例如单独构建填写 `ksu_branch=sync-up` 并勾选 `susfs_dev`，或矩阵构建填写 `bakasu_branch=sync-up` 并勾选 `susfs_dev`。稳定版与 dev 版均使用补丁文件 `50_add_susfs_in_gki-android14-6.1.patch`，文件名不附加 `-dev`；官方 SUSFS 方案与其他方案使用同一开关。
 
-单独构建与矩阵构建通过 `.github/actions/kernel-integrations/action.yml` 集成 KernelSU 和 SUSFS。`KernelSU-Official-susfs` 还会直接应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`。所有方案均不额外核验最终配置、编译产物或符号表，打包成功不代表各项功能均已生效。
+单独构建与矩阵构建通过 `.github/actions/kernel-integrations/action.yml` 集成 KernelSU 和 SUSFS。`KernelSU-Official-susfs` 还会直接应用上游 `KernelSU/10_enable_susfs_for_ksu.patch`。除下述 Lineage SELinux hide 的配置检查外，工作流不额外核验最终配置、编译产物或符号表。
 
 SUSFS 内核补丁适配代码内嵌在上述工作流 Action 中：它在临时目录里应用补丁，并保留对 `fs/exec.c`、`clone_mnt()` 和相关声明差异的适配。若有未解决的冲突，构建会保留 `.rej` 文件并终止，不会将临时目录中的未完成补丁写回内核源码。
 
@@ -138,6 +139,14 @@ SUSFS 内核补丁适配代码内嵌在上述工作流 Action 中：它在临时
 - [KernelSU](https://github.com/tiann/KernelSU)
 - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)
 - [BakaSU](https://github.com/Baka-SU/BakaSU)
+
+## Lineage SELinux hide
+
+Android 16、Android 17 单独构建和矩阵构建均提供 `enable lineage selinux hide`。关闭时不会下载或应用 Yukari 补丁。开启时，矩阵中的所有组合都会使用该选项；单独构建若选择 `None`，工作流会在下载源码前报错。
+
+工作流在 KernelSU 和可选的 SUSFS 集成完成后，应用 [Yukari `Kernel-SElinux` 分支的内核补丁](https://github.com/AkiHaza/Yukari/blob/3bda038cde003dfb26ad0e24afc8098ce49e13ad/patches/selinux/README.zh-CN.md)。带 `-susfs` 的方案还会检查并适配 SUSFS 的上下文查询路径。官方 SUSFS 补丁已替换驱动解析器时，只引入 Yukari 的配置项和 SUSFS 适配器。针对官方 KernelSU `3881342` 移动的代码块，工作流仅在开启此选项且 `rules.c` 与 SUSFS 补丁均匹配已验证版本时使用兼容处理，并验证处理后的文件。补丁不匹配或最终 `out/.config` 中缺少 `CONFIG_KSU_YUKARI_LINEAGE=y` 时，构建会停止。
+
+此选项只控制编译。使用时仍需在对应的 KernelSU 管理器中开启 **SELinux Hide**。过滤仅影响应用查询特定 Lineage 类型时的结果，不修改已加载的 SELinux 策略，也不读取 Yukari WebUI 的目标应用列表。
 
 ## NoMount 内置支持
 

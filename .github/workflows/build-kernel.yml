@@ -30,6 +30,12 @@ on:
         type: boolean
         default: false
 
+      enable_lineage_selinux_hide:
+        description: "enable lineage selinux hide"
+        required: false
+        type: boolean
+        default: false
+
       nomount:
         description: "Enable NoMount Built-in Support"
         required: false
@@ -76,6 +82,12 @@ jobs:
       checks: read
       contents: read
     steps:
+      - name: Validate Lineage SELinux hide input
+        if: ${{ inputs.enable_lineage_selinux_hide && inputs.ksu_type == 'None' }}
+        run: |
+          echo "::error::enable lineage selinux hide requires KernelSU. Select a KernelSU version other than None."
+          exit 1
+
       - uses: actions/checkout@v5
 
       - name: Setup SWAP
@@ -245,10 +257,12 @@ jobs:
           ksu_type: ${{ inputs.ksu_type }}
           ksu_branch: ${{ inputs.ksu_branch }}
           susfs_dev: ${{ inputs.susfs_dev }}
+          enable_lineage_selinux_hide: ${{ inputs.enable_lineage_selinux_hide }}
 
       - name: Compile Kernel
         env:
           NOMOUNT: ${{ inputs.nomount }}
+          ENABLE_LINEAGE_SELINUX_HIDE: ${{ inputs.enable_lineage_selinux_hide }}
         run: |
           if [[ "${{ inputs.android_version }}" == "17" ]]; then
             CLANG_VERSION="clang-r596125"
@@ -328,6 +342,10 @@ jobs:
           fi
 
           make O=out gki_defconfig vendor/pineapple_GKI.config vendor/oplus/pineapple_GKI.config
+          if [[ "$ENABLE_LINEAGE_SELINUX_HIDE" == "true" ]] && ! grep -Fxq 'CONFIG_KSU_YUKARI_LINEAGE=y' out/.config; then
+            echo "::error::enable lineage selinux hide requires CONFIG_KSU_YUKARI_LINEAGE=y in out/.config after configuration."
+            exit 1
+          fi
           make -j$(nproc) O=out Image
 
       - name: Make AnyKernel3
@@ -447,6 +465,7 @@ jobs:
             | Clang | [${{ env.CLANG_VERSION }}](${{ env.CLANG_URL }}) |
             | KernelSU | ${{ env.KSU_TYPENAME }} |
             | NoMount (defconfig) | ${{ inputs.nomount }} |
+            | Lineage SELinux hide | ${{ inputs.enable_lineage_selinux_hide }} |
             | Droidspaces | ${{ inputs.droidspaces }} |
             | Built at | ${{ env.TIME_FORM }} |
 

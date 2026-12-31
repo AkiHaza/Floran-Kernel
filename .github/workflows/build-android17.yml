@@ -39,6 +39,12 @@ on:
         type: boolean
         default: false
 
+      enable_lineage_selinux_hide:
+        description: "enable lineage selinux hide"
+        required: false
+        type: boolean
+        default: false
+
       nomount:
         description: "Enable NoMount Built-in Support"
         required: false
@@ -98,6 +104,7 @@ jobs:
       ksu_type: ${{ inputs.ksu_type }}
       ksu_branch: ${{ inputs.ksu_branch }}
       susfs_dev: ${{ inputs.susfs_dev }}
+      enable_lineage_selinux_hide: ${{ inputs.enable_lineage_selinux_hide }}
       nomount: ${{ inputs.nomount }}
       netfilter: ${{ inputs.netfilter }}
       ccm: ${{ inputs.ccm }}

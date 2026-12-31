@@ -1,5 +1,5 @@
 name: Kernel integrations
-description: Integrate the selected KernelSU variant and optional SUSFS into the kernel tree
+description: Integrate KernelSU, optional SUSFS and Lineage SELinux hide into the kernel tree
 inputs:
   ksu_type:
     description: KernelSU variant
@@ -18,6 +18,10 @@ inputs:
     default: ""
   susfs_dev:
     description: Use the SUSFS android14-6.1 dev branch
+    required: false
+    default: "false"
+  enable_lineage_selinux_hide:
+    description: enable lineage selinux hide
     required: false
     default: "false"
 runs:
@@ -83,6 +87,7 @@ runs:
       env:
         KSU_TYPE: ${{ inputs.ksu_type }}
         SUSFS_DEV: ${{ inputs.susfs_dev }}
+        ENABLE_LINEAGE_SELINUX_HIDE: ${{ inputs.enable_lineage_selinux_hide }}
       run: |
         set -euo pipefail
 
@@ -104,7 +109,22 @@ runs:
 
         if [[ "$KSU_TYPE" == KernelSU-Official-susfs ]]; then
           ksu_root=$(git -C drivers/kernelsu rev-parse --show-toplevel)
-          git -C "$ksu_root" apply "$PWD/susfs/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
+          ksu_patch="$PWD/susfs/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
+          rules=kernel/selinux/rules.c
+          # KernelSU 3881342 moved two blocks around its new policy length checks.
+          # Relax context only for this exact file/patch pair and verify the result.
+          if [[ "$ENABLE_LINEAGE_SELINUX_HIDE" == true &&
+                $(git hash-object "$ksu_patch") == d194cfcb2e42b9dfdc41d85f2ff0cc5644eff901 &&
+                $(git -C "$ksu_root" hash-object "$rules") == ae65a1fb2e0216c5b0d7e06c0890355ab35be7d8 ]]; then
+            git -C "$ksu_root" apply --exclude="$rules" "$ksu_patch"
+            git -C "$ksu_root" apply -C0 --include="$rules" "$ksu_patch"
+            if [[ $(git -C "$ksu_root" hash-object "$rules") != 0dbae184ff1ce02bab4787e67f653d9b1267e4fd ]]; then
+              echo '::error::Unexpected KernelSU rules.c after applying the SUSFS compatibility patch.'
+              exit 1
+            fi
+          else
+            git -C "$ksu_root" apply "$ksu_patch"
+          fi
         fi
 
         cp susfs/kernel_patches/fs/* fs/
@@ -436,3 +456,40 @@ runs:
         echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y" >> arch/arm64/configs/gki_defconfig
         echo "CONFIG_KSU_SUSFS_SUS_MAP=y" >> arch/arm64/configs/gki_defconfig
 
+    - name: Check out Yukari SELinux patches
+      if: inputs.enable_lineage_selinux_hide == 'true'
+      uses: actions/checkout@v5
+      with:
+        repository: AkiHaza/Yukari
+        ref: 3bda038cde003dfb26ad0e24afc8098ce49e13ad # Kernel-SElinux
+        path: yukari
+        sparse-checkout: patches/selinux
+        persist-credentials: false
+
+    - name: Integrate Lineage SELinux hide
+      if: inputs.enable_lineage_selinux_hide == 'true'
+      shell: bash
+      working-directory: sm8650
+      env:
+        KSU_TYPE: ${{ inputs.ksu_type }}
+      run: |
+        set -euo pipefail
+        patches="$GITHUB_WORKSPACE/yukari/patches/selinux"
+
+        if [[ "$KSU_TYPE" == KernelSU-Official-susfs ]] &&
+           grep -Fxq 'menu "KernelSU - SUSFS"' drivers/kernelsu/Kconfig &&
+           grep -q '^bool ksu_selinux_hide_running ' drivers/kernelsu/feature/selinux_hide.c &&
+           ! grep -Fq 'symtab_search(&pol->p_types' drivers/kernelsu/feature/selinux_hide.c; then
+          # Official's 10_enable_susfs_for_ksu.patch replaces the driver parser
+          # and its Kconfig anchor. Only the SUSFS adapter needs the option here.
+          ksu_root=$(git -C drivers/kernelsu rev-parse --show-toplevel)
+          sed 's/^ config KSU_X86_PATCH_SYSCALL_DISPATCHER$/ menu "KernelSU - SUSFS"/' \
+            "$patches/0001-lineage-types.patch" | git -C "$ksu_root" apply --include=kernel/Kconfig -
+        else
+          bash "$patches/apply.sh" drivers/kernelsu
+        fi
+
+        if [[ "$KSU_TYPE" == *-susfs ]]; then
+          bash "$patches/apply-susfs.sh" .
+        fi
+        echo 'CONFIG_KSU_YUKARI_LINEAGE=y' >> arch/arm64/configs/gki_defconfig

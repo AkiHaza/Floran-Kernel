@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      enable_lineage_selinux_hide:
+        description: "enable lineage selinux hide"
+        required: false
+        type: boolean
+        default: false
       nomount:
         description: "Enable NoMount Built-in Support"
         required: false
@@ -192,10 +197,12 @@ jobs:
           bakasu_branch: ${{ inputs.bakasu_branch }}
           kernelsu_next_branch: ${{ inputs.kernelsu_next_branch }}
           susfs_dev: ${{ inputs.susfs_dev }}
+          enable_lineage_selinux_hide: ${{ inputs.enable_lineage_selinux_hide }}
 
       - name: Compile Kernel
         env:
           NOMOUNT: ${{ inputs.nomount }}
+          ENABLE_LINEAGE_SELINUX_HIDE: ${{ inputs.enable_lineage_selinux_hide }}
         run: |
           if [[ "${{ matrix.rom_source }}" == "YAAP-17" || "${{ matrix.rom_source }}" == "Crdroid-17" ]]; then
             CLANG_VERSION="clang-r596125"
@@ -265,6 +272,10 @@ jobs:
           echo "Kernel name set to: ${CUSTOM_NAME}"
 
           make O=out gki_defconfig vendor/pineapple_GKI.config vendor/oplus/pineapple_GKI.config
+          if [[ "$ENABLE_LINEAGE_SELINUX_HIDE" == "true" ]] && ! grep -Fxq 'CONFIG_KSU_YUKARI_LINEAGE=y' out/.config; then
+            echo "::error::enable lineage selinux hide requires CONFIG_KSU_YUKARI_LINEAGE=y in out/.config after configuration."
+            exit 1
+          fi
           make -j$(nproc) O=out Image
 
       - name: Make AnyKernel3
@@ -355,6 +366,7 @@ jobs:
             | Clang | Android 17: [clang-r596125](https://github.com/AkiHaza/Floran-Kernel/releases/download/toolchain-r596125/linux-x86-refs_heads_android17-release-clang-r596125.tar.gz); Android 16: [clang-r563880c](https://github.com/AkiHaza/Floran-Kernel/releases/download/toolchain-r563880c/linux-x86-refs_heads_android16-qpr2-release-clang-r563880c.tar.gz) |
             | KernelSU 方案 |      KernelSU-Next, BakaSU       |
             | NoMount (defconfig) | ${{ inputs.nomount }} |
+            | Lineage SELinux hide | ${{ inputs.enable_lineage_selinux_hide }} |
             |   Build时间   |       ${{ env.TIME_FORM }}        |
 
             **Manager downloads:**
@@ -387,6 +399,7 @@ jobs:
           DROIDSPACES: ${{ inputs.droidspaces }}
           DOCKER: ${{ inputs.docker }}
           NOMOUNT: ${{ inputs.nomount }}
+          ENABLE_LINEAGE_SELINUX_HIDE: ${{ inputs.enable_lineage_selinux_hide }}
         with:
           script: |
             const env = process.env;
@@ -456,6 +469,7 @@ jobs:
               `Droidspaces：${escapeHtml(env.DROIDSPACES)}${env.DROIDSPACES !== 'none' ? '（YAAP-17 除外）' : ''}`,
               `Docker：${env.DOCKER === 'true' ? '开启' : '关闭'}`,
               `NoMount：${env.NOMOUNT === 'true' ? '开启' : '关闭'}`,
+              `Lineage SELinux hide：${env.ENABLE_LINEAGE_SELINUX_HIDE === 'true' ? '开启' : '关闭'}`,
               'IPSET &amp; IPv6_NAT',
               'BBR &amp; ECN',
               'O2 优化（YAAP-17 除外）'
